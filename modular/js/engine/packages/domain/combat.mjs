@@ -95,7 +95,7 @@ function combatAction(rules,catalog,s,cmd,api){
     if(cmd.kind==='ATTACK'){
       const base=p.items.includes('P01')?2:1,bonus=p.ability?.kind==='ATTACK_DAMAGE_BONUS'?p.ability.amount:0;
       const damage=Math.max(1,base+bonus+(result.result==='CRITICAL'?1:0)-profile.defense);
-      damageEnemy(rules,s,enemy,damage);return {kind:cmd.kind,enemyId:enemy.id,roll:result,damage,defeated:enemy.defeated}
+      const hpBefore=enemyHealth(rules,s.tactical.level,enemy).hp;damageEnemy(rules,s,enemy,damage);return {kind:cmd.kind,enemyId:enemy.id,roll:result,damage,defeated:enemy.defeated,hpBefore,hpAfter:enemyHealth(rules,s.tactical.level,enemy).hp}
     }
     if(cmd.kind==='NEGOTIATE')defeat(s,enemy);
     else {enemy.suppressed=true;if(cmd.kind==='WEAKNESS')enemy.weaknessExposed=true}
