@@ -119,7 +119,7 @@ function chooseTarget(s,enemy,profile,random){
   return pGet(s,select(candidates,random));
 }
 function attackTarget(s,enemy,profile,target,api){
-  const roll=api.roll(profile.attackDice);if(roll<3)return {roll,targetId:target.id,hit:false};
+  api.rollGate?.({sides:profile.attackDice,label:'敵の攻撃',enemyId:enemy.id,cardId:enemy.cardId,playerId:target.id});const roll=api.roll(profile.attackDice);if(roll<3)return {roll,targetId:target.id,hit:false};
   let stat=profile.damageStat,damage=profile.damage+(roll===profile.attackDice?1:0);
   if(stat==='HP'&&profile.optionalSan&&api.chooseShadowSan(target,enemy,damage)){stat='SAN';damage=profile.optionalSan}
   api.loss(s,target,stat,damage);
@@ -135,7 +135,7 @@ function enemyTurn(rules,catalog,s,enemyId,api){
     if(candidates.length){const target=eGet(s,select(candidates,api.random));healEnemy(s,target,p.healOther);return {kind:'HEAL_OTHER',enemyId,targetId:target.id,amount:p.healOther}}
   }
   let target=chooseTarget(s,enemy,p,api.random);if(!target)return {kind:'NO_TARGET',enemyId};
-  if(target.roomId===enemy.roomId)return {kind:'ATTACK',enemyId,...attackTarget(s,enemy,p,target,api)};
+  if(target.roomId===enemy.roomId){const attack=attackTarget(s,enemy,p,target,api);const others=s.players.filter(x=>active(x)&&x.id!==target.id&&x.roomId===enemy.roomId);const splash=!api.legacyRules&&s.tactical.threat>=3&&enemy.kind==='BOSS'&&attack.hit?others.map(x=>{api.loss(s,x,p.damageStat,1);return x.id}):[];return {kind:'ATTACK',enemyId,...attack,splash};}
   if(p.behavior==='GUARD')return {kind:'GUARD',enemyId};
   const from=enemy.roomId;
   for(let i=0;i<p.moveLimit&&enemy.roomId!==target.roomId;i++){
