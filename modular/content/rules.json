@@ -1,0 +1,254 @@
+{
+  "schemaVersion": 1,
+  "ruleVersion": "0.18-draft",
+  "status": "REVIEW",
+  "ruleRefs": [
+    "TU-AP-001",
+    "TU-SCN-001",
+    "TU-EVT-001",
+    "TU-REQ-001"
+  ],
+  "players": {
+    "min": 2,
+    "max": 4
+  },
+  "threat": {
+    "min": 0,
+    "max": 6
+  },
+  "preparation": {
+    "min": 0,
+    "max": 3
+  },
+  "difficulty": [
+    {
+      "level": 1,
+      "name": "異変",
+      "deadline": 14,
+      "revealTarget": 7,
+      "initialThreat": 0,
+      "bossHpBonus": 0,
+      "disadvantageThreat": null,
+      "disadvantageD6": 1,
+      "completeVictoryTarget": 65
+    },
+    {
+      "level": 2,
+      "name": "低危険",
+      "deadline": 13,
+      "revealTarget": 7,
+      "initialThreat": 0,
+      "bossHpBonus": 0,
+      "disadvantageThreat": 6,
+      "disadvantageD6": 2,
+      "completeVictoryTarget": 40
+    },
+    {
+      "level": 3,
+      "name": "通常",
+      "deadline": 12,
+      "revealTarget": 6,
+      "initialThreat": 1,
+      "bossHpBonus": 0,
+      "disadvantageThreat": 5,
+      "disadvantageD6": 2,
+      "completeVictoryTarget": 20
+    },
+    {
+      "level": 4,
+      "name": "高危険",
+      "deadline": 10,
+      "revealTarget": 5,
+      "initialThreat": 1,
+      "bossHpBonus": 1,
+      "disadvantageThreat": 3,
+      "disadvantageD6": 2,
+      "completeVictoryTarget": 10
+    },
+    {
+      "level": 5,
+      "name": "絶望",
+      "deadline": 9,
+      "revealTarget": 5,
+      "initialThreat": 2,
+      "bossHpBonus": 2,
+      "disadvantageThreat": 0,
+      "disadvantageD6": 2,
+      "completeVictoryTarget": 5
+    },
+    {
+      "level": 6,
+      "name": "深淵",
+      "deadline": 8,
+      "revealTarget": 4,
+      "initialThreat": 3,
+      "bossHpBonus": 3,
+      "disadvantageThreat": 0,
+      "disadvantageD6": 3,
+      "completeVictoryTarget": null
+    },
+    {
+      "level": 7,
+      "name": "終焉",
+      "deadline": 7,
+      "revealTarget": 4,
+      "initialThreat": 4,
+      "bossHpBonus": 4,
+      "disadvantageThreat": 0,
+      "disadvantageD6": 4,
+      "completeVictoryTarget": null
+    }
+  ],
+  "upperDifficulty": {
+    "from": 8,
+    "deadlineFloor": 6,
+    "deadlineIntercept": 14,
+    "revealFloor": 3,
+    "revealIntercept": 5,
+    "revealLevelOffset": 4,
+    "threatLevelOffset": 3,
+    "bossLevelOffset": 3,
+    "disadvantageD6Offset": 3
+  },
+  "normalEnemyHpBonus": {
+    "levelOffset": 3,
+    "divisor": 2
+  },
+  "ap": {
+    "basic": 1,
+    "personalMax": 2,
+    "twoPlayerFixedPool": 2,
+    "maxD6Pool": 3,
+    "twoPlayerDisadvantageCap": 2,
+    "d6Pool": [
+      1,
+      1,
+      2,
+      2,
+      3,
+      3
+    ],
+    "d20Delta": [
+      -2,
+      -1,
+      -1,
+      -1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      2
+    ]
+  },
+  "event": {
+    "categories": [
+      "FORTUNE",
+      "CALM",
+      "ANOMALY",
+      "CRISIS",
+      "CALAMITY"
+    ],
+    "categoryLabels": [
+      "幸運",
+      "平穏",
+      "異変",
+      "危機",
+      "災厄"
+    ],
+    "normal": [
+      [
+        30,
+        40,
+        20,
+        10,
+        0
+      ],
+      [
+        20,
+        35,
+        25,
+        15,
+        5
+      ],
+      [
+        15,
+        25,
+        30,
+        20,
+        10
+      ],
+      [
+        10,
+        20,
+        30,
+        25,
+        15
+      ],
+      [
+        5,
+        15,
+        30,
+        30,
+        20
+      ]
+    ],
+    "escape": [
+      [
+        35,
+        40,
+        20,
+        5,
+        0
+      ],
+      [
+        25,
+        35,
+        25,
+        10,
+        5
+      ],
+      [
+        15,
+        25,
+        30,
+        20,
+        10
+      ],
+      [
+        10,
+        20,
+        30,
+        25,
+        15
+      ],
+      [
+        5,
+        15,
+        25,
+        30,
+        25
+      ]
+    ],
+    "upperTransfer": 5,
+    "calmFloor": 5,
+    "anomalyFloor": 10
+  },
+  "escapeGrace": 2,
+  "provisionalNotes": [
+    "全勝率は目標値で未検証",
+    "上位難易度・通常敵補正・退避猶予中の補正は検証用",
+    "人数別敵HP・目的進捗・期限基準の追加補正は未定",
+    "カード例外とイベントの全効果は未実装"
+  ]
+}

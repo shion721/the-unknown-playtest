@@ -1,0 +1,2860 @@
+[
+  {
+    "schemaVersion": 1,
+    "contentVersion": "0.17-draft",
+    "status": "REVIEW",
+    "ruleRefs": [
+      "TU-EVD-001",
+      "TU-CNT-001"
+    ],
+    "deck": {
+      "type": "EVIDENCE",
+      "draw": "UNIFORM_WITHOUT_REPLACEMENT",
+      "cardsPerDefinition": 1,
+      "visibility": "ON_ACQUIRE",
+      "countPerAcquisition": 1
+    },
+    "cards": [
+      {
+        "id": "Q01",
+        "title": "破れた手記",
+        "category": "BENEFIT",
+        "flavorText": "事件を追う人物の最後の推論",
+        "artworkId": "evidence-q01",
+        "artworkStatus": "NOT_CREATED",
+        "onAcquireEffects": [
+          {
+            "type": "ADJUST_PREPARATION",
+            "target": "TEAM",
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "id": "Q02",
+        "title": "異常な検体",
+        "category": "HAZARD",
+        "flavorText": "密閉容器の中で脈動する組織",
+        "artworkId": "evidence-q02",
+        "artworkStatus": "NOT_CREATED",
+        "onAcquireEffects": [
+          {
+            "type": "ADJUST_STAT",
+            "target": "ACQUIRER",
+            "stat": "SAN",
+            "amount": -1
+          }
+        ]
+      },
+      {
+        "id": "Q03",
+        "title": "暗号化された書簡",
+        "category": "BENEFIT",
+        "flavorText": "書簡から読み取れる手順",
+        "artworkId": "evidence-q03",
+        "artworkStatus": "NOT_CREATED",
+        "onAcquireEffects": [
+          {
+            "type": "GRANT_SUPPORT",
+            "target": "TEAM",
+            "support": "DECIPHERING_ASSIST",
+            "count": 1
+          }
+        ]
+      },
+      {
+        "id": "Q04",
+        "title": "古い写真",
+        "category": "COST",
+        "flavorText": "存在してはならない人物を写した写真から追跡経路を知る",
+        "artworkId": "evidence-q04",
+        "artworkStatus": "NOT_CREATED",
+        "onAcquireEffects": [
+          {
+            "type": "ADJUST_STAT",
+            "target": "ACQUIRER",
+            "stat": "SAN",
+            "amount": -1
+          },
+          {
+            "type": "ADJUST_THREAT",
+            "target": "GAME",
+            "amount": -1
+          }
+        ]
+      },
+      {
+        "id": "Q05",
+        "title": "意味不明の記号",
+        "category": "HAZARD",
+        "flavorText": "見るだけで知覚を乱す記号",
+        "artworkId": "evidence-q05",
+        "artworkStatus": "NOT_CREATED",
+        "onAcquireEffects": [
+          {
+            "type": "ADJUST_STAT",
+            "target": "ACQUIRER",
+            "stat": "SAN",
+            "amount": -2
+          }
+        ]
+      },
+      {
+        "id": "Q06",
+        "title": "施設の図面",
+        "category": "BENEFIT",
+        "flavorText": "実在しない区画を含む見取図",
+        "artworkId": "evidence-q06",
+        "artworkStatus": "NOT_CREATED",
+        "onAcquireEffects": [
+          {
+            "type": "GRANT_SUPPORT",
+            "target": "TEAM",
+            "support": "KNOWN_ROUTE",
+            "count": 1
+          }
+        ]
+      },
+      {
+        "id": "Q07",
+        "title": "聞き取り記録",
+        "category": "BENEFIT",
+        "flavorText": "何者かの関与と危険回避の方法",
+        "artworkId": "evidence-q07",
+        "artworkStatus": "NOT_CREATED",
+        "onAcquireEffects": [
+          {
+            "type": "ADJUST_THREAT",
+            "target": "GAME",
+            "amount": -1
+          }
+        ]
+      },
+      {
+        "id": "Q08",
+        "title": "破損した機器",
+        "category": "EVENT",
+        "flavorText": "突然動き出す装置",
+        "artworkId": "evidence-q08",
+        "artworkStatus": "NOT_CREATED",
+        "onAcquireEffects": [
+          {
+            "type": "QUEUE_EVENT",
+            "target": "GAME",
+            "count": 1,
+            "deck": "CURRENT_PHASE",
+            "chainPolicy": "EVIDENCE_EXTRA_EVENT"
+          }
+        ]
+      },
+      {
+        "id": "Q09",
+        "title": "脈動する鉱片",
+        "category": "HAZARD",
+        "flavorText": "皮膚に食い込む異界の鉱片",
+        "artworkId": "evidence-q09",
+        "artworkStatus": "NOT_CREATED",
+        "onAcquireEffects": [
+          {
+            "type": "ADJUST_STAT",
+            "target": "ACQUIRER",
+            "stat": "HP",
+            "amount": -1
+          },
+          {
+            "type": "ADJUST_STAT",
+            "target": "ACQUIRER",
+            "stat": "SAN",
+            "amount": -1
+          }
+        ]
+      },
+      {
+        "id": "Q10",
+        "title": "禁断の写本",
+        "category": "COST",
+        "flavorText": "理解と引き換えに精神を削る知識",
+        "artworkId": "evidence-q10",
+        "artworkStatus": "NOT_CREATED",
+        "onAcquireEffects": [
+          {
+            "type": "ADJUST_STAT",
+            "target": "ACQUIRER",
+            "stat": "SAN",
+            "amount": -2
+          },
+          {
+            "type": "ADJUST_PREPARATION",
+            "target": "TEAM",
+            "amount": 2
+          }
+        ]
+      },
+      {
+        "id": "Q11",
+        "title": "書き換わる時刻表",
+        "category": "HAZARD",
+        "flavorText": "観測するたびに別の時刻を示す紙片",
+        "artworkId": "evidence-q11",
+        "artworkStatus": "NOT_CREATED",
+        "onAcquireEffects": [
+          {
+            "type": "ADJUST_THREAT",
+            "target": "GAME",
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "id": "Q12",
+        "title": "未来からの録音",
+        "category": "EVENT",
+        "flavorText": "まだ起きていない事件を告げる録音",
+        "artworkId": "evidence-q12",
+        "artworkStatus": "NOT_CREATED",
+        "onAcquireEffects": [
+          {
+            "type": "ADJUST_STAT",
+            "target": "ACQUIRER",
+            "stat": "SAN",
+            "amount": -1
+          },
+          {
+            "type": "QUEUE_EVENT",
+            "target": "GAME",
+            "count": 1,
+            "deck": "CURRENT_PHASE",
+            "chainPolicy": "EVIDENCE_EXTRA_EVENT"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "schemaVersion": 1,
+    "contentVersion": "0.25-review-scenario",
+    "status": "REVIEW",
+    "ruleRefs": [
+      "TU-SCN-001"
+    ],
+    "note": "原0.3の舞台6・特殊状況4・黒幕4・神話存在4・目的4を移行。既存の事件4枚の物語文を復元し、v0.18追加効果と新規12枚を維持。",
+    "cards": [
+      {
+        "id": "S01",
+        "type": "SETTING",
+        "title": "郊外の療養院",
+        "artworkId": "s01",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "flavorText": "診療棟の奥に立入禁止区域がある。",
+        "effects": [
+          {
+            "timing": "ON_SETUP_REVEAL",
+            "type": "NO_EFFECT",
+            "target": "GAME"
+          }
+        ]
+      },
+      {
+        "id": "S02",
+        "type": "SETTING",
+        "title": "孤立した漁村",
+        "artworkId": "s02",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "flavorText": "集会所と倉庫が古い地下道で結ばれている。",
+        "effects": [
+          {
+            "timing": "ON_SETUP_REVEAL",
+            "type": "NO_EFFECT",
+            "target": "GAME"
+          }
+        ]
+      },
+      {
+        "id": "S03",
+        "type": "SETTING",
+        "title": "大学の古文書館",
+        "artworkId": "s03",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "flavorText": "閉架書庫の奥に研究区画がある。",
+        "effects": [
+          {
+            "timing": "ON_SETUP_REVEAL",
+            "type": "NO_EFFECT",
+            "target": "GAME"
+          }
+        ]
+      },
+      {
+        "id": "S04",
+        "type": "SETTING",
+        "title": "廃工場",
+        "artworkId": "s04",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "flavorText": "操業停止後も施設に灯りがともる。",
+        "effects": [
+          {
+            "timing": "ON_SETUP_REVEAL",
+            "type": "NO_EFFECT",
+            "target": "GAME"
+          }
+        ]
+      },
+      {
+        "id": "S05",
+        "type": "SETTING",
+        "title": "雪深い山荘",
+        "artworkId": "s05",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "flavorText": "吹雪に閉ざされた小さな施設。地下には避難区画がある。",
+        "effects": [
+          {
+            "timing": "ON_SETUP_REVEAL",
+            "type": "NO_EFFECT",
+            "target": "GAME"
+          }
+        ]
+      },
+      {
+        "id": "S06",
+        "type": "SETTING",
+        "title": "閉鎖された駅",
+        "artworkId": "s06",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "flavorText": "封鎖された待合室と保守区画に異変が起きている。",
+        "effects": [
+          {
+            "timing": "ON_SETUP_REVEAL",
+            "type": "NO_EFFECT",
+            "target": "GAME"
+          }
+        ]
+      },
+      {
+        "id": "C01",
+        "title": "相次ぐ失踪",
+        "type": "INCIDENT",
+        "artworkId": "c01",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_SETUP_REVEAL",
+            "type": "ADJUST_PREPARATION",
+            "amount": 1,
+            "target": "TEAM"
+          }
+        ],
+        "change": "PATCH",
+        "flavorText": "訪れた者が戻らない。失踪前の記録には同じ印が残る。"
+      },
+      {
+        "id": "C02",
+        "title": "共有される幻影",
+        "type": "INCIDENT",
+        "artworkId": "c02",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_SETUP_REVEAL",
+            "type": "ADJUST_STAT",
+            "stat": "SAN",
+            "amount": -1,
+            "target": "RANDOM_ELIGIBLE"
+          }
+        ],
+        "change": "PATCH",
+        "flavorText": "無関係な人々が同じあり得ない光景を語る。"
+      },
+      {
+        "id": "C03",
+        "title": "不可解な変死",
+        "type": "INCIDENT",
+        "artworkId": "c03",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_SETUP_REVEAL",
+            "type": "ADJUST_DIFFICULTY",
+            "amount": 1,
+            "target": "GAME"
+          }
+        ],
+        "change": "PATCH",
+        "flavorText": "現場に共通する不可思議な痕跡が残された。"
+      },
+      {
+        "id": "C04",
+        "title": "存在しない通信",
+        "type": "INCIDENT",
+        "artworkId": "c04",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_SETUP_REVEAL",
+            "type": "ADJUST_DIFFICULTY",
+            "amount": -1,
+            "target": "GAME"
+          }
+        ],
+        "change": "PATCH",
+        "flavorText": "使われていない回線から規則的な信号が届く。"
+      },
+      {
+        "id": "C05",
+        "title": "生存者の証言",
+        "type": "INCIDENT",
+        "artworkId": "c05",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_SETUP_REVEAL",
+            "type": "ADJUST_DIFFICULTY",
+            "amount": -1,
+            "target": "GAME"
+          }
+        ],
+        "change": "NEW"
+      },
+      {
+        "id": "C06",
+        "title": "消えた時間",
+        "type": "INCIDENT",
+        "artworkId": "c06",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_SETUP_REVEAL",
+            "type": "ADJUST_DIFFICULTY",
+            "amount": 1,
+            "target": "GAME"
+          }
+        ],
+        "change": "NEW"
+      },
+      {
+        "id": "T01",
+        "type": "SITUATION",
+        "title": "暗闇",
+        "artworkId": "t01",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "flavorText": "開始時に公開。指定条件のときだけ処理する。",
+        "effects": [
+          {
+            "timing": "WHILE_ACTIVE",
+            "type": "FIRST_OBSERVATION_DISADVANTAGE",
+            "target": "GAME"
+          }
+        ]
+      },
+      {
+        "id": "T02",
+        "type": "SITUATION",
+        "title": "時の歪み",
+        "artworkId": "t02",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "flavorText": "開始時に公開。指定条件のときだけ処理する。",
+        "effects": [
+          {
+            "timing": "ON_ROUND_END",
+            "type": "SCENARIO_ROUND_THREAT",
+            "target": "GAME",
+            "rounds": [
+              4
+            ],
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "id": "T03",
+        "type": "SITUATION",
+        "title": "残響",
+        "artworkId": "t03",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "flavorText": "開始時に公開。指定条件のときだけ処理する。",
+        "effects": [
+          {
+            "timing": "ON_ROUND_END",
+            "type": "SCENARIO_ROUND_CHECK",
+            "target": "ALL_ELIGIBLE",
+            "rounds": [
+              3,
+              6
+            ],
+            "skill": "精神",
+            "stat": "SAN",
+            "amount": -1
+          }
+        ]
+      },
+      {
+        "id": "T04",
+        "type": "SITUATION",
+        "title": "閉ざされた扉",
+        "artworkId": "t04",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "flavorText": "開始時に公開。指定条件のときだけ処理する。",
+        "effects": [
+          {
+            "timing": "ON_ROUND_END",
+            "type": "SCENARIO_CLOSE_EXIT",
+            "target": "GAME",
+            "rounds": [
+              4
+            ]
+          }
+        ]
+      },
+      {
+        "id": "T05",
+        "title": "外部からの援助",
+        "type": "SITUATION",
+        "artworkId": "t05",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_SETUP_REVEAL",
+            "type": "ADJUST_DIFFICULTY",
+            "amount": -1,
+            "target": "GAME"
+          }
+        ],
+        "change": "NEW"
+      },
+      {
+        "id": "T06",
+        "title": "現実の綻び",
+        "type": "SITUATION",
+        "artworkId": "t06",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_SETUP_REVEAL",
+            "type": "ADJUST_DIFFICULTY",
+            "amount": 1,
+            "target": "GAME"
+          }
+        ],
+        "change": "NEW"
+      },
+      {
+        "id": "K01",
+        "type": "MASTERMIND",
+        "title": "管理責任者",
+        "artworkId": "k01",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "flavorText": "施設を管理する人物が事件を隠し、異常な計画を進めていた。",
+        "effects": [
+          {
+            "timing": "ON_REVEAL",
+            "type": "GRANT_FINAL_NEGOTIATION",
+            "target": "TEAM"
+          }
+        ]
+      },
+      {
+        "id": "K02",
+        "type": "MASTERMIND",
+        "title": "秘密教団の使者",
+        "artworkId": "k02",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "flavorText": "外部から潜入した信奉者が関係者を利用していた。",
+        "effects": [
+          {
+            "timing": "ON_REVEAL",
+            "type": "GRANT_FINAL_NEGOTIATION",
+            "target": "TEAM"
+          }
+        ]
+      },
+      {
+        "id": "K03",
+        "type": "MASTERMIND",
+        "title": "禁断の研究者",
+        "artworkId": "k03",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "flavorText": "研究のために異常な力と取引し、事件を引き起こした。",
+        "effects": [
+          {
+            "timing": "ON_REVEAL",
+            "type": "GRANT_FINAL_NEGOTIATION",
+            "target": "TEAM"
+          }
+        ]
+      },
+      {
+        "id": "K04",
+        "type": "MASTERMIND",
+        "title": "失踪者の帰還体",
+        "artworkId": "k04",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "flavorText": "失踪した人物の姿を借りた何かが、内部から計画を動かしていた。",
+        "effects": [
+          {
+            "timing": "ON_REVEAL",
+            "type": "GRANT_FINAL_NEGOTIATION",
+            "target": "TEAM"
+          }
+        ]
+      },
+      {
+        "id": "K05",
+        "title": "先回りする監視者",
+        "type": "MASTERMIND",
+        "artworkId": "k05",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_DRAW_PENDING",
+            "type": "ADJUST_DIFFICULTY",
+            "amount": 1,
+            "target": "GAME"
+          },
+          {
+            "timing": "ON_REVEAL",
+            "type": "ADJUST_THREAT",
+            "amount": 1,
+            "target": "GAME"
+          }
+        ],
+        "change": "NEW"
+      },
+      {
+        "id": "K06",
+        "title": "内部告発者",
+        "type": "MASTERMIND",
+        "artworkId": "k06",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_DRAW_PENDING",
+            "type": "ADJUST_DIFFICULTY",
+            "amount": -1,
+            "target": "GAME"
+          },
+          {
+            "timing": "ON_REVEAL",
+            "type": "ADJUST_PREPARATION",
+            "amount": 1,
+            "target": "TEAM"
+          }
+        ],
+        "change": "NEW"
+      },
+      {
+        "id": "M01",
+        "type": "MYTHOS",
+        "title": "深きもの",
+        "artworkId": "m01",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "flavorText": "異形の海の眷属。",
+        "effects": [
+          {
+            "timing": "ON_FINAL_ROOM",
+            "type": "SPAWN_BOSS_CHOICE",
+            "target": "GAME",
+            "bossIds": [
+              "B01",
+              "B05"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "M02",
+        "type": "MYTHOS",
+        "title": "ショゴス",
+        "artworkId": "m02",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "flavorText": "形を変える異常生命。",
+        "effects": [
+          {
+            "timing": "ON_FINAL_ROOM",
+            "type": "SPAWN_BOSS_CHOICE",
+            "target": "GAME",
+            "bossIds": [
+              "B02",
+              "B06"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "M03",
+        "type": "MYTHOS",
+        "title": "ミ＝ゴ",
+        "artworkId": "m03",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "flavorText": "遠方の知性が介入した。",
+        "effects": [
+          {
+            "timing": "ON_FINAL_ROOM",
+            "type": "SPAWN_BOSS_CHOICE",
+            "target": "GAME",
+            "bossIds": [
+              "B03",
+              "B07"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "M04",
+        "type": "MYTHOS",
+        "title": "夜鬼",
+        "artworkId": "m04",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "flavorText": "夢の境界を越えた翼ある影。",
+        "effects": [
+          {
+            "timing": "ON_FINAL_ROOM",
+            "type": "SPAWN_BOSS_CHOICE",
+            "target": "GAME",
+            "bossIds": [
+              "B04",
+              "B08"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "M05",
+        "title": "ニャルラトホテプ",
+        "type": "MYTHOS",
+        "artworkId": "m05",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_DRAW_PENDING",
+            "type": "ADJUST_DIFFICULTY",
+            "amount": 1,
+            "target": "GAME"
+          },
+          {
+            "timing": "ON_REVEAL",
+            "type": "ADJUST_THREAT",
+            "amount": 1,
+            "target": "GAME"
+          },
+          {
+            "timing": "ON_FINAL_ROOM",
+            "type": "SPAWN_SPECIFIC_BOSS",
+            "target": "GAME",
+            "bossId": "B09"
+          }
+        ],
+        "change": "NEW"
+      },
+      {
+        "id": "M06",
+        "title": "鏡界の群体",
+        "type": "MYTHOS",
+        "artworkId": "m06",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_REVEAL",
+            "type": "ADJUST_DIFFICULTY",
+            "amount": -1,
+            "target": "GAME"
+          },
+          {
+            "timing": "ON_FINAL_ROOM",
+            "type": "SPAWN_SPECIFIC_BOSS",
+            "target": "GAME",
+            "bossId": "B10"
+          }
+        ],
+        "change": "NEW"
+      },
+      {
+        "id": "G01",
+        "type": "OBJECTIVE",
+        "title": "召喚",
+        "artworkId": "g01",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "flavorText": "門を閉じる。",
+        "effects": [
+          {
+            "timing": "ON_REVEAL",
+            "type": "NO_EFFECT",
+            "target": "GAME"
+          }
+        ],
+        "hints": [
+          "異界・遠方から影響が入る",
+          "二つを結びつける計画"
+        ],
+        "skills": [
+          "神話",
+          "推理",
+          "筋力"
+        ]
+      },
+      {
+        "id": "G02",
+        "type": "OBJECTIVE",
+        "title": "融合",
+        "artworkId": "g02",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "flavorText": "生成装置を止める。",
+        "effects": [
+          {
+            "timing": "ON_REVEAL",
+            "type": "NO_EFFECT",
+            "target": "GAME"
+          }
+        ],
+        "hints": [
+          "この場所の人・物が対象",
+          "対象を変質させる計画"
+        ],
+        "skills": [
+          "医学",
+          "筋力",
+          "神話"
+        ]
+      },
+      {
+        "id": "G03",
+        "type": "OBJECTIVE",
+        "title": "侵食",
+        "artworkId": "g03",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "flavorText": "侵食源を封印。",
+        "effects": [
+          {
+            "timing": "ON_REVEAL",
+            "type": "NO_EFFECT",
+            "target": "GAME"
+          }
+        ],
+        "hints": [
+          "異界・遠方から影響が入る",
+          "対象を変質させる計画"
+        ],
+        "skills": [
+          "神話",
+          "精神",
+          "観察"
+        ]
+      },
+      {
+        "id": "G04",
+        "type": "OBJECTIVE",
+        "title": "記憶収集",
+        "artworkId": "g04",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "flavorText": "記憶装置を停止。",
+        "effects": [
+          {
+            "timing": "ON_REVEAL",
+            "type": "NO_EFFECT",
+            "target": "GAME"
+          }
+        ],
+        "hints": [
+          "この場所の人・物が対象",
+          "二つを結びつける計画"
+        ],
+        "skills": [
+          "推理",
+          "医学",
+          "交渉"
+        ]
+      },
+      {
+        "id": "G05",
+        "title": "記録の抹消",
+        "type": "OBJECTIVE",
+        "artworkId": "g05",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_REVEAL",
+            "type": "ADJUST_PREPARATION",
+            "amount": -1,
+            "target": "TEAM"
+          }
+        ],
+        "change": "NEW",
+        "hints": [
+          "真実を知る手段が失われる。",
+          "特定の記録を対象とする計画。"
+        ],
+        "skills": [
+          "神話",
+          "推理",
+          "観察"
+        ]
+      },
+      {
+        "id": "G06",
+        "title": "魂の解放",
+        "type": "OBJECTIVE",
+        "artworkId": "g06",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_REVEAL",
+            "type": "ADJUST_PREPARATION",
+            "amount": 1,
+            "target": "TEAM"
+          }
+        ],
+        "change": "NEW",
+        "hints": [
+          "何かが閉じ込められている。",
+          "異界とつながる拘束装置。"
+        ],
+        "skills": [
+          "神話",
+          "精神",
+          "交渉"
+        ]
+      },
+      {
+        "id": "B09",
+        "title": "這い寄る影",
+        "type": "BOSS",
+        "artworkId": "b09",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_THREAT_THRESHOLD",
+            "type": "CHANGE_BEHAVIOR",
+            "target": "SELF",
+            "threatAtLeast": 3,
+            "behavior": "CHASE"
+          },
+          {
+            "timing": "ON_OBJECTIVE_ACHIEVED",
+            "type": "CHANGE_BEHAVIOR",
+            "target": "SELF",
+            "behavior": "CHASE"
+          },
+          {
+            "timing": "AFTER_OBJECTIVE_HIT",
+            "type": "ADJUST_STAT",
+            "target": "HIT_TARGET",
+            "stat": "SAN",
+            "amount": -1
+          }
+        ],
+        "change": "NEW",
+        "enemy": {
+          "baseHp": 7,
+          "defense": 1,
+          "attackDice": 8,
+          "damage": 2,
+          "damageStat": "HP",
+          "weakness": "神話",
+          "initialBehavior": "GUARD"
+        }
+      },
+      {
+        "id": "B10",
+        "title": "鏡界の核",
+        "type": "BOSS",
+        "artworkId": "b10",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_THREAT_THRESHOLD",
+            "type": "CHANGE_BEHAVIOR",
+            "target": "SELF",
+            "threatAtLeast": 5,
+            "behavior": "MOBILE"
+          },
+          {
+            "timing": "ON_OBJECTIVE_ACHIEVED",
+            "type": "SET_DEFENSE",
+            "target": "SELF",
+            "value": 0
+          },
+          {
+            "timing": "ON_OBJECTIVE_ACHIEVED",
+            "type": "CHANGE_BEHAVIOR",
+            "target": "SELF",
+            "behavior": "MOBILE"
+          },
+          {
+            "timing": "ON_OBJECTIVE_ACHIEVED",
+            "type": "DO_NOT_RETREAT",
+            "target": "SELF"
+          }
+        ],
+        "change": "NEW",
+        "enemy": {
+          "baseHp": 6,
+          "defense": 1,
+          "attackDice": 8,
+          "damage": 2,
+          "damageStat": "SAN",
+          "weakness": "観察",
+          "initialBehavior": "GUARD"
+        }
+      }
+    ]
+  },
+  {
+    "schemaVersion": 1,
+    "contentVersion": "0.18-draft",
+    "status": "REVIEW",
+    "ruleRefs": [
+      "TU-EVT-001"
+    ],
+    "note": "脱出専用カード12枚候補。対象・カード固有境界はレビュー前。",
+    "cards": [
+      {
+        "id": "EX01",
+        "title": "最後の希望",
+        "type": "ESCAPE_EVENT",
+        "artworkId": "ex01",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_RESOLVE",
+            "type": "CHOOSE_STAT_HEAL",
+            "target": "RANDOM_ELIGIBLE",
+            "stats": [
+              "HP",
+              "SAN"
+            ],
+            "amount": 2
+          }
+        ],
+        "category": "FORTUNE"
+      },
+      {
+        "id": "EX02",
+        "title": "奇跡の抜け道",
+        "type": "ESCAPE_EVENT",
+        "artworkId": "ex02",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_RESOLVE",
+            "type": "NEXT_MOVE_FREE",
+            "target": "RANDOM_ELIGIBLE",
+            "count": 1
+          }
+        ],
+        "category": "FORTUNE"
+      },
+      {
+        "id": "EX03",
+        "title": "静寂",
+        "type": "ESCAPE_EVENT",
+        "artworkId": "ex03",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_RESOLVE",
+            "type": "NO_EFFECT",
+            "target": "GAME"
+          }
+        ],
+        "category": "CALM"
+      },
+      {
+        "id": "EX04",
+        "title": "嵐の前の静けさ",
+        "type": "ESCAPE_EVENT",
+        "artworkId": "ex04",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_RESOLVE",
+            "type": "NO_EFFECT",
+            "target": "GAME"
+          }
+        ],
+        "category": "CALM"
+      },
+      {
+        "id": "EX05",
+        "title": "崩れ落ちる天井",
+        "type": "ESCAPE_EVENT",
+        "artworkId": "ex05",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_RESOLVE",
+            "type": "ADJUST_STAT",
+            "target": "RANDOM_ELIGIBLE",
+            "stat": "HP",
+            "amount": -2
+          }
+        ],
+        "category": "ANOMALY"
+      },
+      {
+        "id": "EX06",
+        "title": "背後からの囁き",
+        "type": "ESCAPE_EVENT",
+        "artworkId": "ex06",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_RESOLVE",
+            "type": "ADJUST_STAT",
+            "target": "RANDOM_ELIGIBLE",
+            "stat": "SAN",
+            "amount": -2
+          }
+        ],
+        "category": "ANOMALY"
+      },
+      {
+        "id": "EX07",
+        "title": "足がすくむ",
+        "type": "ESCAPE_EVENT",
+        "artworkId": "ex07",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_RESOLVE",
+            "type": "NEXT_ROUND_AP",
+            "target": "RANDOM_ELIGIBLE",
+            "amount": -1
+          }
+        ],
+        "category": "ANOMALY"
+      },
+      {
+        "id": "EX08",
+        "title": "執拗な追跡者",
+        "type": "ESCAPE_EVENT",
+        "artworkId": "ex08",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_RESOLVE",
+            "type": "SPAWN_NORMAL_ENEMY",
+            "target": "GAME",
+            "count": 1
+          }
+        ],
+        "category": "CRISIS"
+      },
+      {
+        "id": "EX09",
+        "title": "歪む空間",
+        "type": "ESCAPE_EVENT",
+        "artworkId": "ex09",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_RESOLVE",
+            "type": "MOVE_FARTHEST_ROOM",
+            "target": "RANDOM_ELIGIBLE"
+          }
+        ],
+        "category": "CRISIS"
+      },
+      {
+        "id": "EX10",
+        "title": "出口の異変",
+        "type": "ESCAPE_EVENT",
+        "artworkId": "ex10",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_RESOLVE",
+            "type": "NEXT_EMERGENCY_EXIT_THRESHOLD",
+            "target": "GAME",
+            "amount": 2
+          }
+        ],
+        "category": "CRISIS"
+      },
+      {
+        "id": "EX11",
+        "title": "崩壊の加速",
+        "type": "ESCAPE_EVENT",
+        "artworkId": "ex11",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_RESOLVE",
+            "type": "ADJUST_ESCAPE_DEADLINE",
+            "target": "GAME",
+            "amount": -1
+          }
+        ],
+        "category": "CALAMITY"
+      },
+      {
+        "id": "EX12",
+        "title": "最後の災厄",
+        "type": "ESCAPE_EVENT",
+        "artworkId": "ex12",
+        "artworkStatus": "NOT_CREATED",
+        "effects": [
+          {
+            "timing": "ON_RESOLVE",
+            "type": "ADJUST_STAT",
+            "target": "ALL_UNESCAPED",
+            "stat": "HP",
+            "amount": -1
+          },
+          {
+            "timing": "ON_RESOLVE",
+            "type": "ADJUST_STAT",
+            "target": "ALL_UNESCAPED",
+            "stat": "SAN",
+            "amount": -1
+          }
+        ],
+        "category": "CALAMITY"
+      }
+    ]
+  },
+  {
+    "schemaVersion": 1,
+    "contentVersion": "0.19-review-investigators",
+    "status": "REVIEW",
+    "ruleRefs": [
+      "TU-REQ-001",
+      "TU-DOM-001",
+      "TU-AP-001",
+      "Prototype 0.3 p.4,9,21"
+    ],
+    "note": "4枚の原カード技能・固有能力を保存し、HP/SANのみ試案で差替。8枚新規。APは共通ルール。固有能力はデータ定義のみ。",
+    "cards": [
+      {
+        "id": "I01",
+        "type": "INVESTIGATOR",
+        "title": "調査員",
+        "artworkId": "i01",
+        "artworkStatus": "NOT_CREATED",
+        "change": "REBALANCE",
+        "hp": 7,
+        "san": 8,
+        "skills": {
+          "観察": 10,
+          "推理": 8,
+          "交渉": 8,
+          "戦闘": 6,
+          "隠密": 6
+        },
+        "ability": {
+          "kind": "FIRST_CHECK_ADVANTAGE",
+          "scope": "INVESTIGATE"
+        },
+        "identity": "手がかり収集の主力。",
+        "weakness": "耐久は平均より低く、戦闘は不得手。",
+        "legacy": {
+          "source": "Prototype 0.3 p.21",
+          "hp": 8,
+          "san": 8,
+          "skills": {
+            "観察": 10,
+            "推理": 8,
+            "交渉": 8,
+            "戦闘": 6,
+            "隠密": 6
+          },
+          "ability": {
+            "kind": "FIRST_CHECK_ADVANTAGE",
+            "scope": "INVESTIGATE"
+          }
+        }
+      },
+      {
+        "id": "I02",
+        "type": "INVESTIGATOR",
+        "title": "医師",
+        "artworkId": "i02",
+        "artworkStatus": "NOT_CREATED",
+        "change": "REBALANCE",
+        "hp": 6,
+        "san": 9,
+        "skills": {
+          "医学": 10,
+          "精神": 8,
+          "観察": 6,
+          "交渉": 6,
+          "戦闘": 4,
+          "隠密": 6
+        },
+        "ability": {
+          "kind": "HEAL",
+          "stat": "HP",
+          "amount": 2,
+          "ap": 1,
+          "limit": "ROUND"
+        },
+        "identity": "負傷した仲間を支える。",
+        "weakness": "自身のHPが低く、攻撃技能も弱い。",
+        "legacy": {
+          "source": "Prototype 0.3 p.21",
+          "hp": 8,
+          "san": 8,
+          "skills": {
+            "医学": 10,
+            "精神": 8,
+            "観察": 6,
+            "交渉": 6,
+            "戦闘": 4,
+            "隠密": 6
+          },
+          "ability": {
+            "kind": "HEAL",
+            "stat": "HP",
+            "amount": 2,
+            "ap": 1,
+            "limit": "ROUND"
+          }
+        }
+      },
+      {
+        "id": "I03",
+        "type": "INVESTIGATOR",
+        "title": "軍人",
+        "artworkId": "i03",
+        "artworkStatus": "NOT_CREATED",
+        "change": "REBALANCE",
+        "hp": 11,
+        "san": 5,
+        "skills": {
+          "戦闘": 10,
+          "筋力": 8,
+          "隠密": 8,
+          "観察": 6,
+          "精神": 6
+        },
+        "ability": {
+          "kind": "ATTACK_DAMAGE_BONUS",
+          "amount": 1
+        },
+        "identity": "強敵との戦闘に特化。",
+        "weakness": "SANが低く、神話・推理はD4。",
+        "legacy": {
+          "source": "Prototype 0.3 p.21",
+          "hp": 8,
+          "san": 8,
+          "skills": {
+            "戦闘": 10,
+            "筋力": 8,
+            "隠密": 8,
+            "観察": 6,
+            "精神": 6
+          },
+          "ability": {
+            "kind": "ATTACK_DAMAGE_BONUS",
+            "amount": 1
+          }
+        }
+      },
+      {
+        "id": "I04",
+        "type": "INVESTIGATOR",
+        "title": "学者",
+        "artworkId": "i04",
+        "artworkStatus": "NOT_CREATED",
+        "change": "REBALANCE",
+        "hp": 5,
+        "san": 7,
+        "skills": {
+          "神話": 10,
+          "推理": 8,
+          "精神": 8,
+          "観察": 6,
+          "交渉": 6
+        },
+        "ability": {
+          "kind": "FIRST_CHECK_ADVANTAGE",
+          "scope": "SKILL",
+          "skill": "神話"
+        },
+        "identity": "神話関連の判定に強い。",
+        "weakness": "HPが低く、戦闘・筋力はD4。",
+        "legacy": {
+          "source": "Prototype 0.3 p.21",
+          "hp": 8,
+          "san": 8,
+          "skills": {
+            "神話": 10,
+            "推理": 8,
+            "精神": 8,
+            "観察": 6,
+            "交渉": 6
+          },
+          "ability": {
+            "kind": "FIRST_CHECK_ADVANTAGE",
+            "scope": "SKILL",
+            "skill": "神話"
+          }
+        }
+      },
+      {
+        "id": "I05",
+        "type": "INVESTIGATOR",
+        "title": "消防救助員",
+        "artworkId": "i05",
+        "artworkStatus": "NOT_CREATED",
+        "change": "NEW",
+        "hp": 10,
+        "san": 6,
+        "skills": {
+          "筋力": 10,
+          "医学": 8,
+          "戦闘": 8,
+          "観察": 6,
+          "精神": 6
+        },
+        "ability": {
+          "kind": "FIRST_ENEMY_HP_LOSS_REDUCTION",
+          "amount": 1
+        },
+        "identity": "前衛を守りながら探索。",
+        "weakness": "正気度が低く、神話・交渉はD4。"
+      },
+      {
+        "id": "I06",
+        "type": "INVESTIGATOR",
+        "title": "心理士",
+        "artworkId": "i06",
+        "artworkStatus": "NOT_CREATED",
+        "change": "NEW",
+        "hp": 6,
+        "san": 10,
+        "skills": {
+          "精神": 10,
+          "交渉": 8,
+          "医学": 8,
+          "推理": 6,
+          "観察": 6
+        },
+        "ability": {
+          "kind": "HEAL",
+          "stat": "SAN",
+          "amount": 2,
+          "ap": 1,
+          "limit": "ROUND"
+        },
+        "identity": "正気度回復と精神判定に特化。",
+        "weakness": "HPが低く、戦闘・筋力はD4。"
+      },
+      {
+        "id": "I07",
+        "type": "INVESTIGATOR",
+        "title": "整備士",
+        "artworkId": "i07",
+        "artworkStatus": "NOT_CREATED",
+        "change": "NEW",
+        "hp": 9,
+        "san": 6,
+        "skills": {
+          "筋力": 10,
+          "観察": 8,
+          "推理": 8,
+          "戦闘": 6,
+          "隠密": 6
+        },
+        "ability": {
+          "kind": "FIRST_CHECK_ADVANTAGE",
+          "scope": "SKILL",
+          "skill": "筋力"
+        },
+        "identity": "力仕事や物理的な最終目的。",
+        "weakness": "SANが低く、神話・精神はD4。"
+      },
+      {
+        "id": "I08",
+        "type": "INVESTIGATOR",
+        "title": "記録解析官",
+        "artworkId": "i08",
+        "artworkStatus": "NOT_CREATED",
+        "change": "NEW",
+        "hp": 5,
+        "san": 5,
+        "skills": {
+          "観察": 10,
+          "推理": 10,
+          "神話": 8,
+          "交渉": 8,
+          "医学": 8,
+          "精神": 8
+        },
+        "ability": {
+          "kind": "FIRST_CHECK_ADVANTAGE",
+          "scope": "OBJECTIVE"
+        },
+        "identity": "多数の技能と最終目的の判定に強い。",
+        "weakness": "HP・SANとも極端に低く、戦闘・筋力・隠密はD4。"
+      },
+      {
+        "id": "I09",
+        "type": "INVESTIGATOR",
+        "title": "潜入屋",
+        "artworkId": "i09",
+        "artworkStatus": "NOT_CREATED",
+        "change": "NEW",
+        "hp": 8,
+        "san": 7,
+        "skills": {
+          "隠密": 10,
+          "観察": 8,
+          "戦闘": 8,
+          "筋力": 6,
+          "推理": 6
+        },
+        "ability": {
+          "kind": "FREE_KNOWN_MOVE",
+          "limit": "INCIDENT"
+        },
+        "identity": "素早く既知の経路を移動。",
+        "weakness": "神話・精神・医学はD4。"
+      },
+      {
+        "id": "I10",
+        "type": "INVESTIGATOR",
+        "title": "交渉人",
+        "artworkId": "i10",
+        "artworkStatus": "NOT_CREATED",
+        "change": "NEW",
+        "hp": 7,
+        "san": 9,
+        "skills": {
+          "交渉": 10,
+          "精神": 8,
+          "推理": 8,
+          "観察": 6,
+          "隠密": 6
+        },
+        "ability": {
+          "kind": "FIRST_CHECK_ADVANTAGE",
+          "scope": "SKILL",
+          "skill": "交渉"
+        },
+        "identity": "対人判定と交渉系の目的に強い。",
+        "weakness": "戦闘・筋力・医学はD4。"
+      },
+      {
+        "id": "I11",
+        "type": "INVESTIGATOR",
+        "title": "野外調査員",
+        "artworkId": "i11",
+        "artworkStatus": "NOT_CREATED",
+        "change": "NEW",
+        "hp": 9,
+        "san": 7,
+        "skills": {
+          "観察": 8,
+          "隠密": 8,
+          "筋力": 8,
+          "医学": 6,
+          "推理": 6,
+          "戦闘": 6
+        },
+        "ability": {
+          "kind": "CANCEL_ENTRY_HAZARD",
+          "limit": "INCIDENT"
+        },
+        "identity": "危険な部屋を切り開く。",
+        "weakness": "神話・精神・交渉はD4。"
+      },
+      {
+        "id": "I12",
+        "type": "INVESTIGATOR",
+        "title": "霊媒師",
+        "artworkId": "i12",
+        "artworkStatus": "NOT_CREATED",
+        "change": "NEW",
+        "hp": 5,
+        "san": 11,
+        "skills": {
+          "精神": 10,
+          "神話": 8,
+          "観察": 8,
+          "推理": 6,
+          "交渉": 6
+        },
+        "ability": {
+          "kind": "FIRST_CHECK_ADVANTAGE",
+          "scope": "SKILL",
+          "skill": "精神"
+        },
+        "identity": "恐怖への耐性と精神判定の主力。",
+        "weakness": "HPが極端に低く、戦闘・筋力・医学はD4。"
+      }
+    ]
+  },
+  {
+    "schemaVersion": 1,
+    "contentVersion": "0.21-review-rooms",
+    "status": "REVIEW",
+    "ruleRefs": [
+      "TU-REQ-001",
+      "TU-ROOM-001",
+      "Prototype 0.3 pp.5,27,29"
+    ],
+    "note": "原12枚の部屋定義＋新危険部屋3枚。入口/最終室は山札外。13枚全体均等シャッフル、優先配置なし。",
+    "cards": [
+      {
+        "id": "R00",
+        "type": "ROOM",
+        "title": "入口",
+        "artworkId": "r00",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.5,27,29",
+        "exits": 3,
+        "kind": "START",
+        "action": {
+          "kind": "EXIT",
+          "ap": 1
+        },
+        "entry": null
+      },
+      {
+        "id": "R01",
+        "type": "ROOM",
+        "title": "記録室",
+        "artworkId": "r01",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.5,27,29",
+        "exits": 2,
+        "kind": "INVESTIGATE",
+        "action": {
+          "kind": "INVESTIGATE",
+          "ap": 1,
+          "skills": [
+            "観察",
+            "推理"
+          ]
+        },
+        "entry": null
+      },
+      {
+        "id": "R02",
+        "type": "ROOM",
+        "title": "診療・作業室",
+        "artworkId": "r02",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.5,27,29",
+        "exits": 2,
+        "kind": "INVESTIGATE",
+        "action": {
+          "kind": "INVESTIGATE",
+          "ap": 1,
+          "skills": [
+            "医学",
+            "観察"
+          ]
+        },
+        "entry": null
+      },
+      {
+        "id": "R03",
+        "type": "ROOM",
+        "title": "書庫",
+        "artworkId": "r03",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.5,27,29",
+        "exits": 2,
+        "kind": "INVESTIGATE",
+        "action": {
+          "kind": "INVESTIGATE",
+          "ap": 1,
+          "skills": [
+            "推理",
+            "神話"
+          ]
+        },
+        "entry": null
+      },
+      {
+        "id": "R04",
+        "type": "ROOM",
+        "title": "管理室",
+        "artworkId": "r04",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.5,27,29",
+        "exits": 2,
+        "kind": "INVESTIGATE",
+        "action": {
+          "kind": "INVESTIGATE",
+          "ap": 1,
+          "skills": [
+            "交渉",
+            "推理"
+          ]
+        },
+        "entry": null
+      },
+      {
+        "id": "R05",
+        "type": "ROOM",
+        "title": "観測区画",
+        "artworkId": "r05",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.5,27,29",
+        "exits": 1,
+        "kind": "INVESTIGATE",
+        "action": {
+          "kind": "INVESTIGATE",
+          "ap": 1,
+          "skills": [
+            "観察",
+            "精神"
+          ]
+        },
+        "entry": null
+      },
+      {
+        "id": "R06",
+        "type": "ROOM",
+        "title": "地下研究室",
+        "artworkId": "r06",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.5,27,29",
+        "exits": 1,
+        "kind": "INVESTIGATE",
+        "action": {
+          "kind": "INVESTIGATE",
+          "ap": 1,
+          "skills": [
+            "神話",
+            "医学"
+          ]
+        },
+        "entry": {
+          "kind": "SPAWN_NORMAL"
+        }
+      },
+      {
+        "id": "R07",
+        "type": "ROOM",
+        "title": "保管室",
+        "artworkId": "r07",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.5,27,29",
+        "exits": 1,
+        "kind": "SUPPLY",
+        "action": {
+          "kind": "SUPPLY",
+          "ap": 1,
+          "skills": []
+        },
+        "entry": null
+      },
+      {
+        "id": "R08",
+        "type": "ROOM",
+        "title": "食堂・待合室",
+        "artworkId": "r08",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.5,27,29",
+        "exits": 2,
+        "kind": "REST",
+        "action": {
+          "kind": "REST",
+          "ap": 2,
+          "heal": 2,
+          "limit": "PER_PLAYER"
+        },
+        "entry": null
+      },
+      {
+        "id": "R09",
+        "type": "ROOM",
+        "title": "暗い連絡路",
+        "artworkId": "r09",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.5,27,29",
+        "exits": 2,
+        "kind": "HAZARD",
+        "action": {
+          "kind": "NONE"
+        },
+        "entry": {
+          "kind": "DRAW_EVENT"
+        }
+      },
+      {
+        "id": "R10",
+        "type": "ROOM",
+        "title": "封鎖区画",
+        "artworkId": "r10",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.5,27,29",
+        "exits": 1,
+        "kind": "SUPPLY",
+        "action": {
+          "kind": "SUPPLY",
+          "ap": 1,
+          "skills": [
+            "筋力",
+            "隠密"
+          ]
+        },
+        "entry": null
+      },
+      {
+        "id": "R11",
+        "type": "ROOM",
+        "title": "最終室",
+        "artworkId": "r11",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.5,27,29",
+        "exits": 0,
+        "kind": "FINAL",
+        "action": {
+          "kind": "OBJECTIVE",
+          "ap": 1
+        },
+        "entry": {
+          "kind": "SPAWN_BOSS"
+        }
+      },
+      {
+        "id": "R12",
+        "type": "ROOM",
+        "title": "崩落した回廊",
+        "artworkId": "r12",
+        "artworkStatus": "NOT_CREATED",
+        "change": "NEW",
+        "source": "v0.21レビュー案",
+        "exits": 1,
+        "kind": "HAZARD",
+        "action": {
+          "kind": "NONE"
+        },
+        "entry": {
+          "kind": "LOSS",
+          "stat": "HP",
+          "amount": 2
+        }
+      },
+      {
+        "id": "R13",
+        "type": "ROOM",
+        "title": "ささやく礼拝室",
+        "artworkId": "r13",
+        "artworkStatus": "NOT_CREATED",
+        "change": "NEW",
+        "source": "v0.21レビュー案",
+        "exits": 1,
+        "kind": "HAZARD",
+        "action": {
+          "kind": "NONE"
+        },
+        "entry": {
+          "kind": "LOSS",
+          "stat": "SAN",
+          "amount": 2
+        }
+      },
+      {
+        "id": "R14",
+        "type": "ROOM",
+        "title": "歪曲した渡り廊下",
+        "artworkId": "r14",
+        "artworkStatus": "NOT_CREATED",
+        "change": "NEW",
+        "source": "v0.21レビュー案",
+        "exits": 2,
+        "kind": "HAZARD",
+        "action": {
+          "kind": "NONE"
+        },
+        "entry": {
+          "kind": "TELEPORT_FARTHEST"
+        }
+      }
+    ]
+  },
+  {
+    "schemaVersion": 1,
+    "contentVersion": "0.21-review-items",
+    "status": "REVIEW",
+    "ruleRefs": [
+      "TU-REQ-001",
+      "TU-ROOM-001",
+      "Prototype 0.3 pp.33,35"
+    ],
+    "note": "元8枚＋新規4枚。所持枠2、初期2枚、取得後に選択破棄、山札再利用なし。",
+    "cards": [
+      {
+        "id": "P01",
+        "type": "ITEM",
+        "title": "拳銃",
+        "artworkId": "p01",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.33,35",
+        "kind": "EQUIPMENT",
+        "effect": {
+          "kind": "WEAPON_DAMAGE",
+          "amount": 2
+        }
+      },
+      {
+        "id": "P02",
+        "type": "ITEM",
+        "title": "救急箱",
+        "artworkId": "p02",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.33,35",
+        "kind": "CONSUMABLE",
+        "effect": {
+          "kind": "HEAL",
+          "stat": "HP",
+          "amount": 3,
+          "ap": 1
+        }
+      },
+      {
+        "id": "P03",
+        "type": "ITEM",
+        "title": "鎮静薬",
+        "artworkId": "p03",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.33,35",
+        "kind": "CONSUMABLE",
+        "effect": {
+          "kind": "HEAL",
+          "stat": "SAN",
+          "amount": 2,
+          "ap": 1
+        }
+      },
+      {
+        "id": "P04",
+        "type": "ITEM",
+        "title": "懐中電灯",
+        "artworkId": "p04",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.33,35",
+        "kind": "EQUIPMENT",
+        "effect": {
+          "kind": "CANCEL_DISADVANTAGE",
+          "source": "DARKNESS_OR_BLACKOUT"
+        }
+      },
+      {
+        "id": "P05",
+        "type": "ITEM",
+        "title": "錠前工具",
+        "artworkId": "p05",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.33,35",
+        "kind": "EQUIPMENT",
+        "effect": {
+          "kind": "ADVANTAGE",
+          "scope": "R10_OR_STRENGTH_OBJECTIVE"
+        }
+      },
+      {
+        "id": "P06",
+        "type": "ITEM",
+        "title": "古文書",
+        "artworkId": "p06",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.33,35",
+        "kind": "EQUIPMENT",
+        "effect": {
+          "kind": "OPTIONAL_MYTHOS_ADVANTAGE",
+          "sanCost": 1
+        }
+      },
+      {
+        "id": "P07",
+        "type": "ITEM",
+        "title": "護符",
+        "artworkId": "p07",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.33,35",
+        "kind": "CONSUMABLE",
+        "effect": {
+          "kind": "PREVENT_SAN_LOSS",
+          "amount": 2
+        }
+      },
+      {
+        "id": "P08",
+        "type": "ITEM",
+        "title": "非常用ランタン",
+        "artworkId": "p08",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.33,35",
+        "kind": "CONSUMABLE",
+        "effect": {
+          "kind": "SUPPRESS_ENEMY",
+          "ap": 1
+        }
+      },
+      {
+        "id": "P09",
+        "type": "ITEM",
+        "title": "衝撃吸収具",
+        "artworkId": "p09",
+        "artworkStatus": "NOT_CREATED",
+        "change": "NEW",
+        "source": "v0.21レビュー案",
+        "kind": "CONSUMABLE",
+        "effect": {
+          "kind": "CANCEL_ENTRY",
+          "scope": "HP_LOSS"
+        }
+      },
+      {
+        "id": "P10",
+        "type": "ITEM",
+        "title": "防音護符",
+        "artworkId": "p10",
+        "artworkStatus": "NOT_CREATED",
+        "change": "NEW",
+        "source": "v0.21レビュー案",
+        "kind": "CONSUMABLE",
+        "effect": {
+          "kind": "CANCEL_ENTRY",
+          "scope": "SAN_LOSS"
+        }
+      },
+      {
+        "id": "P11",
+        "type": "ITEM",
+        "title": "帰路の標",
+        "artworkId": "p11",
+        "artworkStatus": "NOT_CREATED",
+        "change": "NEW",
+        "source": "v0.21レビュー案",
+        "kind": "CONSUMABLE",
+        "effect": {
+          "kind": "CANCEL_ENTRY",
+          "scope": "TELEPORT"
+        }
+      },
+      {
+        "id": "P12",
+        "type": "ITEM",
+        "title": "封印札",
+        "artworkId": "p12",
+        "artworkStatus": "NOT_CREATED",
+        "change": "NEW",
+        "source": "v0.21レビュー案",
+        "kind": "CONSUMABLE",
+        "effect": {
+          "kind": "CANCEL_ENTRY",
+          "scope": "ROOM_HAZARD"
+        }
+      }
+    ]
+  },
+  {
+    "schemaVersion": 1,
+    "contentVersion": "0.22-review-enemies",
+    "status": "REVIEW",
+    "ruleRefs": [
+      "TU-BATTLE-001",
+      "Prototype 0.3 pp.7,35,37"
+    ],
+    "cards": [
+      {
+        "id": "N01",
+        "type": "NORMAL_ENEMY",
+        "title": "狂信者",
+        "artworkId": "n01",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 p.35",
+        "combat": {
+          "baseHp": 3,
+          "defense": 0,
+          "attackDice": 6,
+          "damage": 1,
+          "damageStat": "HP",
+          "initialBehavior": "MOBILE",
+          "weakness": null,
+          "traits": [
+            {
+              "kind": "NEGOTIATE_DEFEAT"
+            }
+          ],
+          "thresholds": [
+            {
+              "kind": "ATTACK_DICE",
+              "at": 3,
+              "value": 8
+            }
+          ],
+          "objective": []
+        }
+      },
+      {
+        "id": "N02",
+        "type": "NORMAL_ENEMY",
+        "title": "影の徘徊者",
+        "artworkId": "n02",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 p.35",
+        "combat": {
+          "baseHp": 4,
+          "defense": 0,
+          "attackDice": 6,
+          "damage": 1,
+          "damageStat": "HP",
+          "initialBehavior": "MOBILE",
+          "weakness": null,
+          "traits": [
+            {
+              "kind": "OPTIONAL_SAN_INSTEAD",
+              "amount": 1
+            }
+          ],
+          "thresholds": [
+            {
+              "kind": "DAMAGE_STAT",
+              "at": 5,
+              "value": "SAN"
+            }
+          ],
+          "objective": []
+        }
+      },
+      {
+        "id": "N03",
+        "type": "NORMAL_ENEMY",
+        "title": "異形の実験体",
+        "artworkId": "n03",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 p.35",
+        "combat": {
+          "baseHp": 4,
+          "defense": 1,
+          "attackDice": 8,
+          "damage": 1,
+          "damageStat": "HP",
+          "initialBehavior": "MOBILE",
+          "weakness": null,
+          "traits": [
+            {
+              "kind": "MEDICINE_SUPPRESS"
+            }
+          ],
+          "thresholds": [
+            {
+              "kind": "DEFENSE",
+              "at": 5,
+              "value": 2
+            }
+          ],
+          "objective": []
+        }
+      },
+      {
+        "id": "N04",
+        "type": "NORMAL_ENEMY",
+        "title": "異形の捕食者",
+        "artworkId": "n04",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 p.35",
+        "combat": {
+          "baseHp": 4,
+          "defense": 0,
+          "attackDice": 8,
+          "damage": 1,
+          "damageStat": "HP",
+          "initialBehavior": "MOBILE",
+          "weakness": null,
+          "traits": [],
+          "thresholds": [
+            {
+              "kind": "GLOBAL_LOWEST_HP",
+              "at": 3
+            },
+            {
+              "kind": "MOVE_LIMIT",
+              "at": 5,
+              "value": 2
+            }
+          ],
+          "objective": []
+        }
+      },
+      {
+        "id": "N05",
+        "type": "NORMAL_ENEMY",
+        "title": "呪われた研究員",
+        "artworkId": "n05",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 p.35",
+        "combat": {
+          "baseHp": 3,
+          "defense": 0,
+          "attackDice": 6,
+          "damage": 1,
+          "damageStat": "HP",
+          "initialBehavior": "MOBILE",
+          "weakness": null,
+          "traits": [
+            {
+              "kind": "HEAL_OTHER",
+              "amount": 1
+            }
+          ],
+          "thresholds": [
+            {
+              "kind": "HEAL_OTHER",
+              "at": 3,
+              "amount": 2
+            }
+          ],
+          "objective": []
+        }
+      },
+      {
+        "id": "N06",
+        "type": "NORMAL_ENEMY",
+        "title": "精神寄生体",
+        "artworkId": "n06",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 p.35",
+        "combat": {
+          "baseHp": 3,
+          "defense": 0,
+          "attackDice": 6,
+          "damage": 1,
+          "damageStat": "SAN",
+          "initialBehavior": "MOBILE",
+          "weakness": null,
+          "traits": [],
+          "thresholds": [
+            {
+              "kind": "AP_LOSS_ON_HIT",
+              "at": 3,
+              "amount": 1
+            }
+          ],
+          "objective": []
+        }
+      },
+      {
+        "id": "B01",
+        "type": "BOSS",
+        "title": "深きものの使者",
+        "artworkId": "b01",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 p.37",
+        "combat": {
+          "baseHp": 6,
+          "defense": 1,
+          "attackDice": 8,
+          "damage": 2,
+          "damageStat": "HP",
+          "initialBehavior": "GUARD",
+          "weakness": "交渉",
+          "traits": [],
+          "thresholds": [
+            {
+              "kind": "BEHAVIOR",
+              "at": 3,
+              "value": "CHASE"
+            }
+          ],
+          "objective": [
+            {
+              "kind": "RETREAT"
+            }
+          ]
+        }
+      },
+      {
+        "id": "B02",
+        "type": "BOSS",
+        "title": "ショゴスの断片",
+        "artworkId": "b02",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 p.37",
+        "combat": {
+          "baseHp": 7,
+          "defense": 1,
+          "attackDice": 8,
+          "damage": 2,
+          "damageStat": "HP",
+          "initialBehavior": "GUARD",
+          "weakness": "医学",
+          "traits": [],
+          "thresholds": [
+            {
+              "kind": "BEHAVIOR",
+              "at": 3,
+              "value": "MOBILE"
+            },
+            {
+              "kind": "BEHAVIOR",
+              "at": 5,
+              "value": "CHASE"
+            }
+          ],
+          "objective": [
+            {
+              "kind": "BEHAVIOR",
+              "value": "CHASE"
+            },
+            {
+              "kind": "DAMAGE_BONUS",
+              "amount": 1
+            }
+          ]
+        }
+      },
+      {
+        "id": "B03",
+        "type": "BOSS",
+        "title": "ミ＝ゴの代理体",
+        "artworkId": "b03",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 p.37",
+        "combat": {
+          "baseHp": 6,
+          "defense": 0,
+          "attackDice": 10,
+          "damage": 2,
+          "damageStat": "HP",
+          "initialBehavior": "GUARD",
+          "weakness": "観察",
+          "traits": [],
+          "thresholds": [
+            {
+              "kind": "BEHAVIOR",
+              "at": 3,
+              "value": "CHASE"
+            }
+          ],
+          "objective": [
+            {
+              "kind": "NEXT_ROUND_DEADLINE"
+            }
+          ]
+        }
+      },
+      {
+        "id": "B04",
+        "type": "BOSS",
+        "title": "夜鬼の影",
+        "artworkId": "b04",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 p.37",
+        "combat": {
+          "baseHp": 5,
+          "defense": 0,
+          "attackDice": 8,
+          "damage": 2,
+          "damageStat": "HP",
+          "initialBehavior": "CHASE",
+          "weakness": "精神",
+          "traits": [],
+          "thresholds": [
+            {
+              "kind": "SAN_LOSS_ON_HIT",
+              "at": 5,
+              "amount": 1
+            }
+          ],
+          "objective": [
+            {
+              "kind": "BEHAVIOR",
+              "value": "CHASE"
+            }
+          ]
+        }
+      },
+      {
+        "id": "B05",
+        "type": "BOSS",
+        "title": "深海の祭司",
+        "artworkId": "b05",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 p.37",
+        "combat": {
+          "baseHp": 6,
+          "defense": 1,
+          "attackDice": 6,
+          "damage": 2,
+          "damageStat": "HP",
+          "initialBehavior": "GUARD",
+          "weakness": "神話",
+          "traits": [],
+          "thresholds": [
+            {
+              "kind": "BEHAVIOR",
+              "at": 3,
+              "value": "CHASE"
+            }
+          ],
+          "objective": [
+            {
+              "kind": "SPAWN_NORMAL"
+            }
+          ]
+        }
+      },
+      {
+        "id": "B06",
+        "type": "BOSS",
+        "title": "ショゴスの核",
+        "artworkId": "b06",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 p.37",
+        "combat": {
+          "baseHp": 7,
+          "defense": 1,
+          "attackDice": 8,
+          "damage": 2,
+          "damageStat": "HP",
+          "initialBehavior": "GUARD",
+          "weakness": "医学",
+          "traits": [],
+          "thresholds": [
+            {
+              "kind": "BEHAVIOR",
+              "at": 3,
+              "value": "CHASE"
+            }
+          ],
+          "objective": [
+            {
+              "kind": "HEAL_SELF",
+              "amount": 2
+            },
+            {
+              "kind": "BEHAVIOR",
+              "value": "CHASE"
+            }
+          ]
+        }
+      },
+      {
+        "id": "B07",
+        "type": "BOSS",
+        "title": "ミ＝ゴの観測機",
+        "artworkId": "b07",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 p.37",
+        "combat": {
+          "baseHp": 6,
+          "defense": 0,
+          "attackDice": 8,
+          "damage": 2,
+          "damageStat": "HP",
+          "initialBehavior": "GUARD",
+          "weakness": "観察",
+          "traits": [],
+          "thresholds": [
+            {
+              "kind": "BEHAVIOR",
+              "at": 3,
+              "value": "CHASE"
+            },
+            {
+              "kind": "AP_LOSS_ON_HIT",
+              "at": 5,
+              "amount": 1
+            }
+          ],
+          "objective": [
+            {
+              "kind": "THREAT",
+              "amount": 1
+            }
+          ]
+        }
+      },
+      {
+        "id": "B08",
+        "type": "BOSS",
+        "title": "夜鬼の群影",
+        "artworkId": "b08",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 p.37",
+        "combat": {
+          "baseHp": 5,
+          "defense": 0,
+          "attackDice": 8,
+          "damage": 2,
+          "damageStat": "SAN",
+          "initialBehavior": "CHASE",
+          "weakness": "精神",
+          "traits": [],
+          "thresholds": [
+            {
+              "kind": "ATTACK_DICE",
+              "at": 5,
+              "value": 10
+            }
+          ],
+          "objective": [
+            {
+              "kind": "BEHAVIOR",
+              "value": "CHASE"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "schemaVersion": 1,
+    "contentVersion": "0.22-review-events",
+    "status": "REVIEW",
+    "ruleRefs": [
+      "TU-EVT-001",
+      "Prototype 0.3 pp.29,31"
+    ],
+    "note": "原8枚の効果を移行し分類は試案。平穏・災厄を各1枚追加。",
+    "cards": [
+      {
+        "id": "E01",
+        "type": "NORMAL_EVENT",
+        "title": "不気味な足音",
+        "artworkId": "e01",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.29,31",
+        "category": "CRISIS",
+        "actions": [
+          {
+            "kind": "SPAWN_NORMAL"
+          }
+        ]
+      },
+      {
+        "id": "E02",
+        "type": "NORMAL_EVENT",
+        "title": "停電",
+        "artworkId": "e02",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.29,31",
+        "category": "ANOMALY",
+        "actions": [
+          {
+            "kind": "BLACKOUT"
+          }
+        ]
+      },
+      {
+        "id": "E03",
+        "type": "NORMAL_EVENT",
+        "title": "助けを求める声",
+        "artworkId": "e03",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.29,31",
+        "category": "ANOMALY",
+        "actions": [
+          {
+            "kind": "SKILL_CHECK",
+            "skill": "交渉",
+            "success": [
+              {
+                "kind": "EVIDENCE"
+              }
+            ],
+            "fail": [
+              {
+                "kind": "STAT",
+                "stat": "SAN",
+                "amount": -1,
+                "target": "TARGET"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "E04",
+        "type": "NORMAL_EVENT",
+        "title": "崩落",
+        "artworkId": "e04",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.29,31",
+        "category": "CRISIS",
+        "actions": [
+          {
+            "kind": "CLOSE_EXIT"
+          }
+        ]
+      },
+      {
+        "id": "E05",
+        "type": "NORMAL_EVENT",
+        "title": "古い記録",
+        "artworkId": "e05",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.29,31",
+        "category": "FORTUNE",
+        "actions": [
+          {
+            "kind": "SKILL_CHECK",
+            "skill": "推理",
+            "success": [
+              {
+                "kind": "EVIDENCE"
+              }
+            ],
+            "fail": []
+          }
+        ]
+      },
+      {
+        "id": "E06",
+        "type": "NORMAL_EVENT",
+        "title": "幻覚",
+        "artworkId": "e06",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.29,31",
+        "category": "ANOMALY",
+        "actions": [
+          {
+            "kind": "SKILL_CHECK",
+            "skill": "精神",
+            "success": [],
+            "fail": [
+              {
+                "kind": "STAT",
+                "stat": "SAN",
+                "amount": -1,
+                "target": "TARGET"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "E07",
+        "type": "NORMAL_EVENT",
+        "title": "残された物資",
+        "artworkId": "e07",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.29,31",
+        "category": "FORTUNE",
+        "actions": [
+          {
+            "kind": "ITEM"
+          }
+        ]
+      },
+      {
+        "id": "E08",
+        "type": "NORMAL_EVENT",
+        "title": "異界の囁き",
+        "artworkId": "e08",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.29,31",
+        "category": "ANOMALY",
+        "actions": [
+          {
+            "kind": "SKILL_CHECK",
+            "skill": "神話",
+            "success": [
+              {
+                "kind": "EVIDENCE"
+              }
+            ],
+            "fail": [
+              {
+                "kind": "STAT",
+                "stat": "SAN",
+                "amount": -1,
+                "target": "TARGET"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "E09",
+        "type": "NORMAL_EVENT",
+        "title": "沈黙の時",
+        "artworkId": "e09",
+        "artworkStatus": "NOT_CREATED",
+        "change": "NEW",
+        "source": "v0.22レビュー案",
+        "category": "CALM",
+        "actions": [
+          {
+            "kind": "NONE"
+          }
+        ]
+      },
+      {
+        "id": "E10",
+        "type": "NORMAL_EVENT",
+        "title": "精神を蝕む異変",
+        "artworkId": "e10",
+        "artworkStatus": "NOT_CREATED",
+        "change": "NEW",
+        "source": "v0.22レビュー案",
+        "category": "CALAMITY",
+        "actions": [
+          {
+            "kind": "STAT",
+            "stat": "SAN",
+            "amount": -2,
+            "target": "ALL_UNESCAPED"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "schemaVersion": 1,
+    "contentVersion": "0.22-review-madness",
+    "status": "REVIEW",
+    "ruleRefs": [
+      "TU-EVT-001",
+      "Prototype 0.3 pp.37,39"
+    ],
+    "cards": [
+      {
+        "id": "F01",
+        "type": "MADNESS",
+        "title": "幻聴",
+        "artworkId": "f01",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.37,39",
+        "actions": [
+          {
+            "kind": "NEXT_OBSERVATION_DISADVANTAGE"
+          }
+        ]
+      },
+      {
+        "id": "F02",
+        "type": "MADNESS",
+        "title": "暗所への恐れ",
+        "artworkId": "f02",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.37,39",
+        "actions": [
+          {
+            "kind": "NEXT_EXPLORE_SAN_LOSS"
+          }
+        ]
+      },
+      {
+        "id": "F03",
+        "type": "MADNESS",
+        "title": "被害妄想",
+        "artworkId": "f03",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.37,39",
+        "actions": [
+          {
+            "kind": "NEXT_AID_CANCEL"
+          }
+        ]
+      },
+      {
+        "id": "F04",
+        "type": "MADNESS",
+        "title": "異常な集中",
+        "artworkId": "f04",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.37,39",
+        "actions": [
+          {
+            "kind": "NEXT_CHECK_ADVANTAGE_SAN_COST"
+          }
+        ]
+      },
+      {
+        "id": "F05",
+        "type": "MADNESS",
+        "title": "神話的啓示",
+        "artworkId": "f05",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.37,39",
+        "actions": [
+          {
+            "kind": "EVIDENCE"
+          }
+        ]
+      },
+      {
+        "id": "F06",
+        "type": "MADNESS",
+        "title": "凍りつく恐怖",
+        "artworkId": "f06",
+        "artworkStatus": "NOT_CREATED",
+        "change": "IMPORT",
+        "source": "Prototype 0.3 pp.37,39",
+        "actions": [
+          {
+            "kind": "NEXT_AP_LOSS",
+            "amount": 1
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "status": "REVIEW",
+  "version": "0.19-review-balance",
+  "partialVictoryNote": "部分勝利の証拠数のみ。生還・ゲーム終了条件は別途決定。",
+  "profiles": [
+    {
+      "players": 2,
+      "hint1": 1,
+      "hint2": 2,
+      "reveal": 3,
+      "objectiveProgress": 3,
+      "partialEvidence": 2,
+      "normalEnemyCap": 2,
+      "normalEnemyHpBonus": 0,
+      "bossHpBonus": 0
+    },
+    {
+      "players": 3,
+      "hint1": 1,
+      "hint2": 3,
+      "reveal": 4,
+      "objectiveProgress": 4,
+      "partialEvidence": 3,
+      "normalEnemyCap": 3,
+      "normalEnemyHpBonus": 1,
+      "bossHpBonus": 2
+    },
+    {
+      "players": 4,
+      "hint1": 1,
+      "hint2": 4,
+      "reveal": 5,
+      "objectiveProgress": 5,
+      "partialEvidence": 4,
+      "normalEnemyCap": 4,
+      "normalEnemyHpBonus": 1,
+      "bossHpBonus": 4
+    }
+  ],
+  "madness": {
+    "first": {
+      "numerator": 3,
+      "denominator": 4
+    },
+    "second": {
+      "numerator": 3,
+      "denominator": 8
+    },
+    "rounding": "FLOOR",
+    "minimum": 1
+  },
+  "preserved": [
+    "AP",
+    "難易度別期限",
+    "解明目標",
+    "退避猶予",
+    "共有準備上限",
+    "毎ラウンドイベント1枚",
+    "全員貢献",
+    "開始人数固定"
+  ],
+  "unverified": [
+    "全ゲーム勝率",
+    "追加部屋/装備",
+    "役割能力の実行",
+    "人数別狂気・秘密デッキ容量",
+    "部分勝利終了条件"
+  ]
+}
