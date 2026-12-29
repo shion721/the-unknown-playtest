@@ -20,7 +20,7 @@ function applyIncidentCommand(rules,review,catalog,state,command,options={}){
     req(typeof options.random?.uniformInt==='function','乱数ポート');
     s=structuredClone(state);
     const t=s.tactical,p=s.players.find(x=>x.id===command.playerId);
-    const roll=options.random.uniformInt(1,20),result=emergencyExitCheck({round:s.round,threat:t.threat,modifier:t.emergencyExitBonus,roll,unlocked:true});
+    const roll=options.random.uniformInt(1,20),result=emergencyExitCheck({round:s.round,threat:t.threat,modifier:t.emergencyExitBonus +(!options.legacyRules&&t.combat.enemies.some(e=>living(e)&&!e.suppressed&&e.roomId===p.roomId)?2:0),roll,unlocked:true});
     p.ap--;t.emergencyExitBonus=0;
     if(result.success){p.escaped=true;p.ap=0;}
     t.log.push({kind:'EMERGENCY_EXIT',playerId:p.id,roll,...result});
