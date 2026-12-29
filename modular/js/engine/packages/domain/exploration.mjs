@@ -55,7 +55,7 @@ function skill(p,skillName,rolls,allowed,modifiers={}){
 function departing(review,s,p,ctx,command){
   if((ctx.enemyRoomIds??[]).includes(p.roomId)){
     const r=skill(p,'隠密',command.stealthRolls,['隠密'],ctx.stealthModifiers);
-    if(!r.success)loss(review,p,'HP',1); // original 0.3 p.7: pay HP and still move
+    if(!r.success)loss(review,p,'HP',ctx.departureDamage??1); // original 0.3 p.7: pay HP and still move
   }else req(command.stealthRolls===undefined,'不要な隠密判定');
 }
 function supply(s,p,room){
