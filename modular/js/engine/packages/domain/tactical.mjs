@@ -54,8 +54,9 @@ function statLoss(review,s,p,stat,amount,options,tasks){
   const key=stat==='HP'?'hp':'san',before=p[key];
   tasks.push(...loss(review,p,stat,amount));log(s,{kind:'STAT_LOSS',playerId:p.id,stat,from:before,to:p[key]})
 }
+function conditionDisadvantage(p,skill){return ['筋力','戦闘','隠密'].includes(skill)?p.hp*2<p.maxHp:['観察','推理','神話','精神','交渉','医学'].includes(skill)&&p.san*2<p.maxSan;}
 function skillPlan(s,p,skill,extra={}){
-  let advantage=Boolean(extra.advantage),disadvantage=Boolean(extra.disadvantage),afterSan=0;
+  let advantage=Boolean(extra.advantage),disadvantage=Boolean(extra.disadvantage||(!extra.legacyRules&&conditionDisadvantage(p,skill))),afterSan=0;
   if(p.aided){p.aided=false;if(!consumeMadness(s,p,'F03'))advantage=true}
   if(skill==='観察'){
     if(consumeMadness(s,p,'F01'))disadvantage=true;
@@ -74,10 +75,10 @@ function skillRoll(s,p,name,options,plan){
   return {rolls,result:checkSkill(sides,plan,rolls)}
 }
 function apiFor(review,options,tasks){
-  return {random:options.random,roll:sides=>rand(options,1,sides),
+  return {legacyRules:options.legacyRules,random:options.random,roll:sides=>rand(options,1,sides),rollGate:detail=>options.decisions?.rollGate?.(detail),
     loss:(s,p,stat,amount)=>statLoss(review,s,p,stat,amount,options,tasks),
     skill:(s,p,name)=>{
-      const plan=skillPlan(s,p,name),{result}=skillRoll(s,p,name,options,plan);
+      const plan=skillPlan(s,p,name,{legacyRules:options.legacyRules}),{result}=skillRoll(s,p,name,options,plan);
       if(plan.afterSan)statLoss(review,s,p,'SAN',plan.afterSan,options,tasks);
       log(s,{kind:'SKILL',playerId:p.id,skill:name,result});return result
     },
@@ -138,7 +139,7 @@ function executeAction(rules,review,catalog,s,task,options,tasks){
   switch(a.kind){
     case 'STAT':for(const x of (a.target==='ALL_UNESCAPED'?s.players.filter(p=>!p.escaped):p?[p]:[])){if(a.amount<0)api.loss(s,x,a.stat,-a.amount);else heal(x,a.stat,a.amount)}break;
     case 'SKILL_CHECK':
-      if(p&&active(p)){const result=api.skill(s,p,a.skill);tasks.push(...(result.success?a.success:a.fail).map(action=>({kind:'ACTION',action,playerId:p.id})))}
+      if(p&&active(p)){options.decisions?.rollGate?.({sides:p.skills[a.skill]??4,label:'イベント技能判定',playerId:p.id});const result=api.skill(s,p,a.skill);tasks.push(...(result.success?a.success:a.fail).map(action=>({kind:'ACTION',action,playerId:p.id})))}
       break;
     case 'SPAWN_NORMAL':if(p&&!p.escaped)tasks.push({kind:'SPAWN_NORMAL',roomId:p.roomId,source:'EVENT'});break;
     case 'EVIDENCE':if(p&&!p.escaped)tasks.push({kind:'ACQUIRE_EVIDENCE',playerId:p.id,count:1});break;
@@ -205,7 +206,7 @@ function resolveTasks(rules,review,catalog,s,options){
         if(s.tactical.bossId===null){s.pending={kind:'EXTERNAL',tasks:[task,...queue]};return s}
         log(s,{kind:'SPAWN_BOSS',...spawnEnemy(rules,review,catalog,s,'BOSS',task.roomId,options.random,s.tactical.bossId)});break;
       case 'DRAW_EVENT':{
-        const phase=task.phase??s.tactical.phase,roll=rand(options,1,100),category=classifyEvent(rules,phase,s.tactical.level,roll).category,pile=s.tactical.eventPiles[phase][category];
+        const phase=task.phase??s.tactical.phase,roll=(options.decisions?.rollGate?.({sides:100,label:'イベント分類判定'}),rand(options,1,100)),category=classifyEvent(rules,phase,s.tactical.level,roll).category,pile=s.tactical.eventPiles[phase][category];
         const id=draw(pile,options.random);
         if(id===null){log(s,{kind:'EVENT_EMPTY',phase,category,source:task.source});break}
         const c=card(catalog,id),p=eventNeedsTarget(c)?target(s,options,task.forcedTargetId):null;
@@ -299,7 +300,7 @@ function applyTacticalCommand(rules,review,catalog,state,command,options={}){
     req(boss,'強敵未処理');
     const advantage=s.tactical.support.DECIPHERING_ASSIST>0;
     if(advantage)s.tactical.support.DECIPHERING_ASSIST--;
-    const plan=skillPlan(s,p,command.skill,{advantage,disadvantage:living(boss)&&!boss.suppressed&&boss.roomId===p.roomId}),{result}=skillRoll(s,p,command.skill,options,plan);
+    const plan=skillPlan(s,p,command.skill,{legacyRules:options.legacyRules,advantage,disadvantage:options.legacyRules?living(boss)&&!boss.suppressed&&boss.roomId===p.roomId:s.tactical.combat.enemies.some(e=>living(e)&&!e.suppressed&&e.roomId===p.roomId)}),{result}=skillRoll(s,p,command.skill,options,plan);
     p.ap--;if(plan.afterSan)statLoss(review,s,p,'SAN',plan.afterSan,options,tasks);
     if(result.success){
       sc.objective.progress+=result.progress;
@@ -319,12 +320,12 @@ function applyTacticalCommand(rules,review,catalog,state,command,options={}){
     req(!s.pending,'未解決効果あり');const result=combatAction(rules,catalog,s,command,api);log(s,result);
   }else{
     req(command.rolls===undefined&&command.stealthRolls===undefined,'判定は乱数ポートで決定');
-    const cmd={...command},enemyRoomIds=s.tactical.combat.enemies.filter(living).map(e=>e.roomId),ctx={enemyRoomIds,random:options.random,evidenceCount:s.tactical.evidenceOwned.length};
+    const cmd={...command},enemyRoomIds=s.tactical.combat.enemies.filter(e=>living(e)&&(options.legacyRules||!e.suppressed)).map(e=>e.roomId),ctx={enemyRoomIds,departureDamage:options.legacyRules?1:Math.min(2,s.tactical.combat.enemies.filter(e=>living(e)&&!e.suppressed&&e.roomId===p.roomId).length),random:options.random,evidenceCount:s.tactical.evidenceOwned.length};
     if(!s.pending){
       if(s.tactical.scenario&&cmd.kind==='PLACE_FINAL')req(s.tactical.scenario.revealed.includes('OBJECTIVE')&&s.tactical.phase==='NORMAL','未公開または目的終了');
-      let name=null,departure=false,extra={};
+      let name=null,departure=false,extra={legacyRules:options.legacyRules};
       if(['MOVE','EXPLORE','PLACE_FINAL'].includes(cmd.kind)&&enemyRoomIds.includes(p.roomId)){name='隠密';departure=true}
-      else if(cmd.kind==='INVESTIGATE'||cmd.kind==='SUPPLY'&&card(catalog,p.roomId).action.skills?.length){name=cmd.skill;if(cmd.kind==='SUPPLY'&&p.items.includes('P05'))extra.advantage=true}
+      else if(cmd.kind==='INVESTIGATE'||cmd.kind==='SUPPLY'&&card(catalog,p.roomId).action.skills?.length){name=cmd.skill;if(!options.legacyRules&&cmd.kind==='INVESTIGATE'&&enemyRoomIds.includes(p.roomId))extra.disadvantage=true;if(cmd.kind==='SUPPLY'&&p.items.includes('P05'))extra.advantage=true}
       if(name){
         const plan=skillPlan(s,p,name,extra),r=skillRoll(s,p,name,options,plan);
         if(departure){cmd.stealthRolls=r.rolls;ctx.stealthModifiers=plan}else{cmd.rolls=r.rolls;ctx.skillModifiers=plan}
@@ -379,4 +380,4 @@ function tacticalPublicProjection(rules,catalog,s){
   return {...publicState,...(s.tactical.scenario?{scenario:scenarioPublicProjection(rules,catalog,s)}:{}),pending:pending?.kind==='EXTERNAL'?{kind:'EXTERNAL',waitingFor:pending.tasks[0]?.kind}:pending,stage:s.tactical.stage,phase:s.tactical.phase,level:s.tactical.level,threat:s.tactical.threat,evidenceCount:s.tactical.evidenceOwned.length,evidenceOwned:[...s.tactical.evidenceOwned],milestones:[...s.tactical.milestones],enemies:s.tactical.combat.enemies.map(e=>({id:e.id,cardId:e.cardId,roomId:e.roomId,health:enemyProfile(rules,catalog,s.tactical.level,s.tactical.threat,e).hp,maxHp:enemyProfile(rules,catalog,s.tactical.level,s.tactical.threat,e).maxHp,retreated:e.retreated,defeated:e.defeated,suppressed:e.suppressed}))}
 }
 
-export { createTacticalState,createScenarioTacticalState,resolveTacticalPending,beginTacticalRound,applyTacticalCommand,startTacticalEnemyPhase,stepTacticalEnemy,tacticalRoundEvent,tacticalBossObjective,tacticalPublicProjection };
+export { conditionDisadvantage,createTacticalState,createScenarioTacticalState,resolveTacticalPending,beginTacticalRound,applyTacticalCommand,startTacticalEnemyPhase,stepTacticalEnemy,tacticalRoundEvent,tacticalBossObjective,tacticalPublicProjection };
