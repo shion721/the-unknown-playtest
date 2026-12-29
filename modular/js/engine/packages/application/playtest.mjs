@@ -29,14 +29,14 @@ function createPlaytest(rules,review,catalog,{seed,playerCount=2,baseDifficulty=
   else throw Error('unknown stage');
  }throw Error('phase limit');}
  advance();
- return {view,act(cmd){if(s.tactical.incident?.result)throw Error('終了済み');if(allocation){if(cmd.kind!=='ALLOCATE')throw Error('AP配分が必要');s=beginIncidentRound(rules,s,{dice:allocation.dice,allocatedIds:cmd.ids});allocation=null;}else if(cmd.kind==='END_ROUND'){if(s.pending)throw Error('未解決効果あり');s=startTacticalEnemyPhase(s);}else{s=applyIncidentCommand(rules,review,catalog,s,cmd,options);}actions.push(structuredClone(cmd));advance();return view();},exportLog(){return {version:legacyRules?'0.1.9-alpha-dev':'0.1.10-alpha-dev',seed,playerCount,baseDifficulty,rosterIds,legacyRules,actions:structuredClone(actions),rolls:structuredClone(rolls),history:s.history,events:s.tactical.log,result:s.tactical.incident?.result??null};}};
+ return {view,act(cmd){if(s.tactical.incident?.result)throw Error('終了済み');if(allocation){if(cmd.kind!=='ALLOCATE')throw Error('AP配分が必要');s=beginIncidentRound(rules,s,{dice:allocation.dice,allocatedIds:cmd.ids});allocation=null;}else if(cmd.kind==='END_ROUND'){if(s.pending)throw Error('未解決効果あり');s=startTacticalEnemyPhase(s);}else{s=applyIncidentCommand(rules,review,catalog,s,cmd,options);}actions.push(structuredClone(cmd));advance();return view();},exportLog(){return {version:legacyRules?'0.1.9-alpha-dev':'0.1.11-alpha-dev',seed,playerCount,baseDifficulty,rosterIds,legacyRules,actions:structuredClone(actions),rolls:structuredClone(rolls),history:s.history,events:s.tactical.log,result:s.tactical.incident?.result??null};}};
 }
 
 // Replay from the same seed when a synchronous decision interrupts a command.
 // Never commit partial state or consume additional random draws on retry.
 function createInteractivePlaytest(rules,review,catalog,config){
  const commands=[],answers=[];let game,waiting=null,stable=null;
- const specs={...(config.manualRolls?{rollGate:detail=>({...detail,choices:[true]})}:{}),shadowSan:(playerId,enemyId,damage)=>({playerId,enemyId,damage,choices:[false,true]}),discardItem:choices=>({choices}),closeExit:choices=>({choices}),healStat:choices=>({choices}),useSanWard:(playerId,amount)=>({playerId,amount,choices:[false,true]})};
+ const specs={...(config.manualRolls?{rollGate:detail=>({...detail,choices:[true]}),revealCard:detail=>({...detail,choices:[true]})}:{}),shadowSan:(playerId,enemyId,damage)=>({playerId,enemyId,damage,choices:[false,true]}),discardItem:choices=>({choices}),closeExit:choices=>({choices}),healStat:choices=>({choices}),useSanWard:(playerId,amount)=>({playerId,amount,choices:[false,true]})};
  function replay(){let cursor=0;waiting=null;const decisions=Object.fromEntries(Object.entries(specs).map(([kind,spec])=>[kind,(...args)=>{const detail={kind,...spec(...args)};if(cursor<answers.length){const a=answers[cursor++];if(a.kind!==kind||!detail.choices.includes(a.value))throw Error('選択履歴不一致');return a.value;}throw {decision:detail};}]));
  try{game=createPlaytest(rules,review,catalog,{...config,decisions});stable=game.view();for(const cmd of commands){game.act(cmd);stable=game.view();}}catch(e){if(!e.decision)throw e;waiting=e.decision;}
  }
