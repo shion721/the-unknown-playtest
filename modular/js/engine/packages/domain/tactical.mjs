@@ -139,7 +139,7 @@ function executeAction(rules,review,catalog,s,task,options,tasks){
   switch(a.kind){
     case 'STAT':for(const x of (a.target==='ALL_UNESCAPED'?s.players.filter(p=>!p.escaped):p?[p]:[])){if(a.amount<0)api.loss(s,x,a.stat,-a.amount);else heal(x,a.stat,a.amount)}break;
     case 'SKILL_CHECK':
-      if(p&&active(p)){options.decisions?.rollGate?.({sides:p.skills[a.skill]??4,label:'イベント技能判定',playerId:p.id});const result=api.skill(s,p,a.skill);tasks.push(...(result.success?a.success:a.fail).map(action=>({kind:'ACTION',action,playerId:p.id})))}
+      if(p&&active(p)){options.decisions?.rollGate?.({sides:p.skills[a.skill]??4,label:'イベント技能判定：'+a.skill,playerId:p.id,cardId:task.cardId});const result=api.skill(s,p,a.skill);tasks.push(...(result.success?a.success:a.fail).map(action=>({kind:'ACTION',action,playerId:p.id})))}
       break;
     case 'SPAWN_NORMAL':if(p&&!p.escaped)tasks.push({kind:'SPAWN_NORMAL',roomId:p.roomId,source:'EVENT'});break;
     case 'EVIDENCE':if(p&&!p.escaped)tasks.push({kind:'ACQUIRE_EVIDENCE',playerId:p.id,count:1});break;
@@ -211,7 +211,7 @@ function resolveTasks(rules,review,catalog,s,options){
         if(id===null){log(s,{kind:'EVENT_EMPTY',phase,category,source:task.source});break}
         const c=card(catalog,id),p=eventNeedsTarget(c)?target(s,options,task.forcedTargetId):null;
         log(s,{kind:'EVENT_DRAW',phase,category,id,roll,targetId:p?.id??null,source:task.source});
-        for(const action of (c.type==='ESCAPE_EVENT'?escapeActions(c):c.actions))children.push({kind:'ACTION',action,playerId:p?.id??null});
+        for(const action of (c.type==='ESCAPE_EVENT'?escapeActions(c):c.actions))children.push({kind:'ACTION',action,playerId:p?.id??null,cardId:id});
         children.push({kind:'DISCARD_EVENT',phase,category,id});break;
       }
       case 'DISCARD_EVENT':s.tactical.eventPiles[task.phase][task.category].discard.push(task.id);break;
@@ -227,6 +227,7 @@ function resolveTasks(rules,review,catalog,s,options){
       case 'ACQUIRE_EVIDENCE':{
         const p=person(s,task.playerId),before=s.tactical.evidenceOwned.length,id=draw(s.tactical.evidence,options.random,false);
         if(id===null){log(s,{kind:'EVIDENCE_EMPTY'});break}
+        options.decisions?.revealCard?.({cardId:id,playerId:p.id,label:'証拠カード獲得'});
         s.tactical.evidenceOwned.push(id);log(s,{kind:'EVIDENCE_DRAW',id,playerId:p.id});
         const marks=evidenceMilestones(review,s.startingPlayers,before,before+1);
         if(s.tactical.scenario){
@@ -329,7 +330,8 @@ function applyTacticalCommand(rules,review,catalog,state,command,options={}){
       if(name){
         const plan=skillPlan(s,p,name,extra),r=skillRoll(s,p,name,options,plan);
         if(departure){cmd.stealthRolls=r.rolls;ctx.stealthModifiers=plan}else{cmd.rolls=r.rolls;ctx.skillModifiers=plan}
-        ctx.afterCheckSan=plan.afterSan
+        ctx.afterCheckSan=plan.afterSan;
+        log(s,{kind:'SKILL',playerId:p.id,skill:name,result:r.result})
       }
       if(cmd.kind==='MOVE'&&p.freeMove>0){ctx.freeMove=true;p.freeMove--}
       else if(cmd.kind==='MOVE'&&cmd.useRouteSupport===true){req(s.tactical.support.KNOWN_ROUTE>0,'経路把握支援なし');ctx.freeMove=true;s.tactical.support.KNOWN_ROUTE--}
