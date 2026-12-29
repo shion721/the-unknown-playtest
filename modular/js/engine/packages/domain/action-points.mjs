@@ -18,9 +18,9 @@ function apRoll(r,input,{d6,d20}){
   return {...plan,base,delta,pool,dice:{d6:[...d6],d20}};
 }
 function allocateAp(r,input,dice,allocatedIds){
-  const result=apRoll(r,input,dice);uniqueIds(allocatedIds,'配分先');
+  const result=apRoll(r,input,dice);req(Array.isArray(allocatedIds),'配分先');
   req(allocatedIds.length<=result.pool&&allocatedIds.every(id=>result.eligibleIds.includes(id)),'運命AP配分が不正です');
-  return {roll:result,allocation:result.eligibleIds.map(id=>({id,ap:Math.min(r.ap.personalMax,r.ap.basic+(allocatedIds.includes(id)?1:0))})),discarded:result.pool-allocatedIds.length};
+  return {roll:result,allocation:result.eligibleIds.map(id=>({id,ap:r.ap.basic+allocatedIds.filter(x=>x===id).length})),discarded:result.pool-allocatedIds.length};
 }
 
 export { apPlan,apRoll,allocateAp };
