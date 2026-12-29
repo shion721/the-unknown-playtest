@@ -1,0 +1,1505 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>THE UNKNOWN Playtest Alpha</title><style>*{box-sizing:border-box}body{background:#101715;color:#e6e8dc;font:16px system-ui;margin:0}main{max-width:900px;margin:auto;padding:16px}h1{letter-spacing:.15em;color:#c8b98d}section,article,details{border:1px solid #52615a;border-radius:8px;padding:12px;margin:12px 0}button,select,input{font:inherit;background:#263831;color:#fff;border:1px solid #78877c;border-radius:6px;padding:10px;margin:4px;max-width:100%}button{cursor:pointer}button:disabled{opacity:.4}label{display:inline-block}#rooms,#players{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}article{margin:0}#error{color:#ff9d92}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}.selected{border-color:#e6c879}small{color:#aab8ae}
+</style><body><main><h1>THE UNKNOWN</h1><p>あなたたちの物語・人生も、全てがサイコロで決まる。</p><small>v0.1.6 Playtest Alpha / ブラウザ単体版</small><section id="setup"><label>人数 <select id="count"><option>2</option><option>3</option><option>4</option></select></label><label>難易度 <select id="difficulty"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label><label>シード <input id="seed"></label><button id="start">開始</button></section><p id="error" role="alert"></p><section id="game" hidden><div id="status"></div><div id="scenario"></div><div id="rooms"></div><div id="players"></div><div id="actions"></div><button id="download">プレイログ保存</button><details open><summary>イベントログ</summary><pre id="log"></pre></details></section></main><script>const cryptoShim={createHash(){let input;return {update(s){input=s;return this},digest(){const bytes=new TextEncoder().encode(input),n=Math.ceil((bytes.length+9)/64)*64,b=new Uint8Array(n);b.set(bytes);b[bytes.length]=128;const dv=new DataView(b.buffer);dv.setUint32(n-4,bytes.length*8);const k=[],h=[];for(let p=2;k.length<64;p++){if(Array.from({length:Math.floor(Math.sqrt(p))-1},(_,i)=>i+2).some(i=>p%i===0))continue;if(h.length<8)h.push((Math.sqrt(p)*2**32)>>>0);k.push((Math.cbrt(p)*2**32)>>>0)}const r=(x,n)=>(x>>>n)|(x<<(32-n));for(let off=0;off<n;off+=64){const w=new Uint32Array(64);for(let i=0;i<16;i++)w[i]=dv.getUint32(off+i*4);for(let i=16;i<64;i++){const x=w[i-15],y=w[i-2];w[i]=w[i-16]+(r(x,7)^r(x,18)^(x>>>3))+w[i-7]+(r(y,17)^r(y,19)^(y>>>10))}let [a,b,c,d,e,f,g,z]=h;for(let i=0;i<64;i++){const t=(z+(r(e,6)^r(e,11)^r(e,25))+((e&f)^(~e&g))+k[i]+w[i])|0,u=((r(a,2)^r(a,13)^r(a,22))+((a&b)^(a&c)^(b&c)))|0;z=g;g=f;f=e;e=(d+t)|0;d=c;c=b;b=a;a=(t+u)|0} [a,b,c,d,e,f,g,z].forEach((v,i)=>h[i]=(h[i]+v)>>>0)}return {readUInt32BE(){return h[0]}}}}}};
+const modules={};
+modules["packages/domain/invariants.mjs"]=(()=>{function requireThat(condition, message) { if (!condition) throw new RangeError(message); }
+function int(value, min, max, name) { requireThat(Number.isSafeInteger(value) && value >= min && value <= max, name + ' が範囲外です'); return value; }
+function id(value, name='ID') { requireThat(typeof value==='string' && value.trim().length>0 && value.length<=128, name+' が不正です'); return value; }
+const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
+function uniqueIds(ids,name='ID') { requireThat(Array.isArray(ids),name+' の一覧が不正です'); ids.forEach(x=>id(x,name)); requireThat(new Set(ids).size===ids.length,name+' が重複しています'); return ids; }
+function deepFreeze(x) { if(x&&typeof x==='object'&&!Object.isFrozen(x)){Object.values(x).forEach(deepFreeze);Object.freeze(x)}return x; }
+
+return {requireThat,int,id,clamp,uniqueIds,deepFreeze};})();
+modules["packages/domain/investigators.mjs"]=(()=>{const {int,requireThat:req,deepFreeze,uniqueIds}=modules["packages/domain/invariants.mjs"];
+const SKILLS=Object.freeze(['観察','推理','交渉','戦闘','隠密','医学','精神','筋力','神話']);
+const dice=[4,6,8,10,12];
+const checkSkills=skills=>{req(skills&&typeof skills==='object'&&!Array.isArray(skills),'技能定義');for(const [skill,d] of Object.entries(skills)){req(SKILLS.includes(skill),'未知の技能: '+skill);req(dice.includes(d),'技能ダイス: '+d)}};
+function abilityKeys(a,keys){req(Object.keys(a).every(k=>keys.includes(k))&&keys.every(k=>Object.hasOwn(a,k)),'固有能力の属性: '+a.kind)}
+function abilityText(a){
+  req(a&&typeof a.kind==='string','固有能力');
+  switch(a.kind){
+    case 'FIRST_CHECK_ADVANTAGE':
+      req(['INVESTIGATE','OBJECTIVE','SKILL'].includes(a.scope),'有利の対象');
+      abilityKeys(a,a.scope==='SKILL'?['kind','scope','skill']:['kind','scope']);
+      if(a.scope==='SKILL')req(SKILLS.includes(a.skill),'有利の技能');
+      return '各ラウンド最初の'+({INVESTIGATE:'調査判定',OBJECTIVE:'最終目的の作業判定',SKILL:a.skill+'判定'}[a.scope])+'は有利。';
+    case 'HEAL':
+      abilityKeys(a,['kind','stat','amount','ap','limit']);req(['HP','SAN'].includes(a.stat)&&a.amount===2&&a.ap===1&&a.limit==='ROUND','回復能力');
+      return '1AP：同室の自分か仲間の'+a.stat+'を2回復。各ラウンド1回。';
+    case 'ATTACK_DAMAGE_BONUS':
+      abilityKeys(a,['kind','amount']);req(a.amount===1,'ダメージ加算');return '各攻撃の最終ダメージ+1。';
+    case 'FIRST_ENEMY_HP_LOSS_REDUCTION':
+      abilityKeys(a,['kind','amount']);req(a.amount===1,'被害軽減');return '各ラウンド、自身が初めて受ける敵の攻撃によるHP損失を1軽減（最低0）。';
+    case 'FREE_KNOWN_MOVE':
+      abilityKeys(a,['kind','limit']);req(a.limit==='INCIDENT','移動回数');return '事件中1回、宣言して既知の隣接部屋への通常移動1回を0APにできる。新部屋の探索・脱出は不可。';
+    case 'CANCEL_ENTRY_HAZARD':
+      abilityKeys(a,['kind','limit']);req(a.limit==='INCIDENT','無効化回数');return '事件中1回、宣言して初回進入時の部屋固有の自身へのHP/SAN損失または転送を無効化。シナリオ・敵・イベント・部屋の公開自体は無効化しない。';
+    default:throw new RangeError('未知の固有能力: '+a.kind)
+  }
+}
+function compileInvestigator(c,sourceVersion){
+  req(c?.type==='INVESTIGATOR'&&/^I\d{2,}$/.test(c.id),'探索者ID/種別');
+  req(['REBALANCE','NEW'].includes(c.change),'探索者変更種別');
+  int(c.hp,4,12,'初期HP');int(c.san,4,12,'初期SAN');checkSkills(c.skills);
+  req(typeof c.identity==='string'&&c.identity.trim()&&typeof c.weakness==='string'&&c.weakness.trim(),'特徴と弱点');
+  if(c.change==='REBALANCE'){req(c.legacy?.source==='Prototype 0.3 p.21'&&c.legacy.hp===8&&c.legacy.san===8,'元カード情報');checkSkills(c.legacy.skills);req(JSON.stringify(c.skills)===JSON.stringify(c.legacy.skills)&&JSON.stringify(c.ability)===JSON.stringify(c.legacy.ability),'旧技能・固有能力は変更しない');abilityText(c.legacy.ability)}
+  else req(c.legacy===undefined,'新規カードに旧カード情報');
+  const ab=abilityText(c.ability), skills=Object.fromEntries(SKILLS.map(s=>[s,c.skills[s]??4]));
+  return {id:c.id,type:c.type,title:c.title,sourceVersion,artworkId:c.artworkId,artworkStatus:c.artworkStatus,change:c.change,category:null, effects:[],hp:c.hp,san:c.san,skills,ability:c.ability,abilityExecution:'NOT_IMPLEMENTED',identity:c.identity,weakness:c.weakness,...(c.legacy?{legacy:c.legacy}:{}),rulesText:'開始時：HP'+c.hp+'／SAN'+c.san+'。APは共通ルール。'+Object.entries(c.skills).map(([s,d])=>s+'D'+d).join('・')+'。未記載技能D4。'+ab};
+}
+function investigatorRoster(master,ids){
+  req(Array.isArray(ids)&&ids.length>=2&&ids.length<=4,'開始人数2〜4');uniqueIds(ids,'探索者タイプ');
+  return ids.map(id=>{const c=master.cards.find(c=>c.id===id&&c.type==='INVESTIGATOR');req(c,'不明な探索者: '+id);return {definitionId:id,maxHp:c.hp,hp:c.hp,maxSan:c.san,san:c.san,skills:{...c.skills},ability:structuredClone(c.ability)}})
+}
+// 旧0.3 p.4 の技能判定。重複有利/不利は真偽に集約、両方は相殺。
+function checkSkill(sides,{advantage=false,disadvantage=false}={},rolls){
+  req(dice.includes(sides),'技能ダイス');req(typeof advantage==='boolean'&&typeof disadvantage==='boolean','有利・不利');
+  const twice=advantage!==disadvantage;req(Array.isArray(rolls)&&rolls.length===(twice?2:1),'技能ダイス個数');
+  rolls.forEach(n=>int(n,1,sides,'出目'));const roll=twice?(advantage?Math.max(...rolls):Math.min(...rolls)):rolls[0];
+  const result=roll===1?'FUMBLE':roll===2?'FAIL':roll===sides?'CRITICAL':'SUCCESS';
+  return {roll,result,success:roll>=3,progress:roll===sides?2:roll>=3?1:0};
+}
+function skillDistribution(sides,mode='NORMAL'){
+  req(['NORMAL','ADVANTAGE','DISADVANTAGE'].includes(mode),'判定モード');
+  const count={FUMBLE:0,FAIL:0,SUCCESS:0,CRITICAL:0};let total=0;
+  for(let x=1;x<=sides;x++)for(let y=1;y<=(mode==='NORMAL'?1:sides);y++){const result=checkSkill(sides,{advantage:mode==='ADVANTAGE',disadvantage:mode==='DISADVANTAGE'},mode==='NORMAL'?[x]:[x,y]);count[result.result]++;total++}
+  req(total>0,'技能ダイス');return {...count,total,pSuccess:(count.SUCCESS+count.CRITICAL)/total,expectedProgress:(count.SUCCESS+2*count.CRITICAL)/total};
+}
+
+return {SKILLS,abilityText,compileInvestigator,investigatorRoster,checkSkill,skillDistribution};})();
+modules["packages/domain/encounter-catalog.mjs"]=(()=>{const {int,requireThat:req}=modules["packages/domain/invariants.mjs"];
+const {SKILLS}=modules["packages/domain/investigators.mjs"];
+const behavior={GUARD:'守護',MOBILE:'移動型',CHASE:'追跡'};
+function keys(o,ks){req(o&&Object.keys(o).length===ks.length&&ks.every(k=>Object.hasOwn(o,k)),'効果属性: '+o?.kind)}
+const val=(r,min,max)=>{int(r.value,min,max,'数値');return r.value};
+const amt=(r,min=1,max=12)=>{int(r.amount,min,max,'効果量');return r.amount};
+function traitText(r,phase){
+  const prefix=phase==='threshold'?['at']:[];if(phase==='threshold')int(r.at,1,6,'脅威閾値');
+  function only(phases,extra=[]){req(phases.includes(phase),'敵効果タイミング');keys(r,['kind',...prefix,...extra])}
+  switch(r.kind){
+    case 'ATTACK_DICE':only(['threshold'],['value']);req([4,6,8,10,12].includes(r.value),'攻撃ダイス');return '攻撃D'+r.value;
+    case 'DAMAGE_STAT':only(['threshold'],['value']);req(['HP','SAN'].includes(r.value),'ダメージ種');return '攻撃を'+r.value+'に適用';
+    case 'DEFENSE':only(['threshold'],['value']);return '防御'+val(r,0,9);
+    case 'BEHAVIOR':only(['threshold','objective'],['value']);req(behavior[r.value],'行動種');return behavior[r.value];
+    case 'DAMAGE_BONUS':only(['objective'],['amount']);return '基本ダメージ+'+amt(r);
+    case 'NEGOTIATE_DEFEAT':only(['trait']);return '交渉成功で撃退（1AP）';
+    case 'MEDICINE_SUPPRESS':only(['trait']);return '医学成功で次の敵フェーズ停止（1AP）';
+    case 'OPTIONAL_SAN_INSTEAD':only(['trait'],['amount']);return '命中時HPの代わりSAN-'+amt(r)+'を選択可（SAN攻撃時は対象外）';
+    case 'GLOBAL_LOWEST_HP':only(['threshold']);return '全探索者のうちHP最低を追う';
+    case 'MOVE_LIMIT':only(['threshold'],['value']);return '移動最大'+val(r,1,2)+'部屋、移動時攻撃なし';
+    case 'HEAL_OTHER':only(['trait','threshold'],['amount']);return '同室の傷ついた他の敵1体を優先してHP'+amt(r)+'回復（攻撃の代わり）';
+    case 'AP_LOSS_ON_HIT':only(['threshold'],['amount']);return '命中した探索者の次ラウンドAP-'+amt(r);
+    case 'SAN_LOSS_ON_HIT':only(['threshold'],['amount']);return '命中時SAN-'+amt(r)+'追加';
+    case 'RETREAT':only(['objective']);return 'ただちに撤退';
+    case 'NEXT_ROUND_DEADLINE':only(['objective']);return '脱出期限を次ラウンド終了までに短縮';
+    case 'SPAWN_NORMAL':only(['objective']);return '同室に通常敵1体';
+    case 'HEAL_SELF':only(['objective'],['amount']);return 'HP'+amt(r)+'回復（最大まで）';
+    case 'THREAT':only(['objective'],['amount']);return '脅威+'+amt(r);
+    default:throw new RangeError('未対応の敵能力: '+r.kind)
+  }
+}
+function actionText(a,nested=false){
+  switch(a.kind){
+    case 'STAT':keys(a,['kind','stat','amount','target']);req(['HP','SAN'].includes(a.stat)&&['TARGET','ALL_UNESCAPED'].includes(a.target),'イベント対象');int(a.amount,-12,12,'増減');req(a.amount!==0,'ゼロ効果');return (a.target==='TARGET'?'対象':'未脱出全員')+'の'+a.stat+(a.amount>0?'+':'')+a.amount;
+    case 'SKILL_CHECK':keys(a,['kind','skill','success','fail']);req(!nested&&SKILLS.includes(a.skill)&&Array.isArray(a.success)&&Array.isArray(a.fail),'技能イベント');return '対象が'+a.skill+'判定。成功：'+(a.success.map(a=>actionText(a,true)).join('・')||'効果なし')+'。失敗：'+(a.fail.map(a=>actionText(a,true)).join('・')||'効果なし');
+    case 'NEXT_AP_LOSS':keys(a,['kind','amount']);return '次ラウンドAP-'+amt(a);
+    default:{
+      const names={SPAWN_NORMAL:'対象の部屋に通常敵1体',BLACKOUT:'次ラウンド終了まで観察判定不利（懐中電灯で無効）',EVIDENCE:'対象が証拠1枚獲得',ITEM:'対象がアイテム1枚獲得',CLOSE_EXIT:'公開済み未探索出口1本を選択して閉じる。接続済み通路は維持',NONE:'効果なし',NEXT_OBSERVATION_DISADVANTAGE:'次の観察判定は不利',NEXT_EXPLORE_SAN_LOSS:'次の新部屋探索でSAN-1',NEXT_AID_CANCEL:'次に仲間の援護を受ける判定は援護による有利を得ない',NEXT_CHECK_ADVANTAGE_SAN_COST:'次の判定は有利、判定後SAN-1'};
+      req(Object.hasOwn(names,a.kind),'未対応の異変効果: '+a.kind);keys(a,['kind']);return names[a.kind];
+    }
+  }
+}
+function compileEncounterCard(c,sourceVersion){
+  const common={id:c.id,type:c.type,title:c.title,sourceVersion,artworkId:c.artworkId,artworkStatus:c.artworkStatus,change:c.change,category:c.category??null,effects:[],source:c.source};
+  req(['IMPORT','NEW'].includes(c.change)&&typeof c.source==='string','カード由来');
+  if(['NORMAL_ENEMY','BOSS'].includes(c.type)){
+    req(new RegExp('^'+(c.type==='BOSS'?'B':'N')+'[0-9]{2}$').test(c.id),'敵ID');
+    const x=c.combat;keys(x,['baseHp','defense','attackDice','damage','damageStat','initialBehavior','weakness','traits','thresholds','objective']);
+    int(x.baseHp,1,999,'敵HP');int(x.defense,0,9,'防御');int(x.damage,1,3,'基本ダメージ');
+    req([4,6,8,10,12].includes(x.attackDice)&&['HP','SAN'].includes(x.damageStat)&&behavior[x.initialBehavior],'敵基礎能力');
+    req(c.type==='BOSS'?SKILLS.includes(x.weakness):x.weakness===null&&x.initialBehavior==='MOBILE'&&x.objective.length===0,'敵弱点/通常敵');
+    req(Array.isArray(x.traits)&&Array.isArray(x.thresholds)&&Array.isArray(x.objective),'敵能力一覧');
+    const lines=['HP'+x.baseHp+'／防御'+x.defense+'／攻撃D'+x.attackDice+'・'+x.damage+x.damageStat+'ダメージ／'+behavior[x.initialBehavior]+(x.weakness?'／弱点：'+x.weakness:'')];
+    for(const r of x.traits)lines.push(traitText(r,'trait'));
+    for(const r of x.thresholds)lines.push('脅威'+r.at+'以上：'+traitText(r,'threshold'));
+    for(const r of x.objective)lines.push('目的達成：'+traitText(r,'objective'));
+    return {...common,enemy:{baseHp:x.baseHp,defense:x.defense,attackDice:x.attackDice,damage:x.damage,damageStat:x.damageStat,initialBehavior:x.initialBehavior,weakness:x.weakness},combat:x,rulesText:lines.join('。')+'。'};
+  }
+  req(c.type==='NORMAL_EVENT'&&/^E\d{2}$/.test(c.id)||c.type==='MADNESS'&&/^F\d{2}$/.test(c.id),'異変ID');
+  if(c.type==='NORMAL_EVENT')req(['FORTUNE','CALM','ANOMALY','CRISIS','CALAMITY'].includes(c.category),'イベント分類');
+  req(Array.isArray(c.actions)&&c.actions.length>0,'効果一覧');
+  return {...common,actions:c.actions,rulesText:c.actions.map(a=>actionText(a)).join('。')+'。'};
+}
+
+return {compileEncounterCard};})();
+modules["packages/domain/room-item-catalog.mjs"]=(()=>{const {int,requireThat:req,uniqueIds}=modules["packages/domain/invariants.mjs"];
+const {SKILLS}=modules["packages/domain/investigators.mjs"];
+function keys(o,ks){req(o&&Object.keys(o).length===ks.length&&ks.every(k=>Object.hasOwn(o,k)),'定義属性: '+o?.kind)}
+function skills(x,n){req(Array.isArray(x)&&x.length===n&&x.every(v=>SKILLS.includes(v)),'部屋技能');uniqueIds(x,'部屋技能')}
+function entryText(e){
+  if(e===null)return '';
+  switch(e?.kind){
+    case 'SPAWN_NORMAL':keys(e,['kind']);return '初回進入：通常敵1体を出す。';
+    case 'DRAW_EVENT':keys(e,['kind']);return '初回進入：通常イベント1枚を引く。';
+    case 'SPAWN_BOSS':keys(e,['kind']);return '最終室配置時：神話存在カードに従い強敵1体を出す。';
+    case 'LOSS':keys(e,['kind','stat','amount']);req(['HP','SAN'].includes(e.stat),'部屋損失能力');int(e.amount,1,12,'損失');return '初回進入：進入者の'+e.stat+'-'+e.amount+'。';
+    case 'TELEPORT_FARTHEST':keys(e,['kind']);return '初回進入：進入者を公開済みの最遠部屋へ転送。同距離はダイスで均等選択。';
+    default:throw new RangeError('未対応の部屋効果: '+e?.kind);
+  }
+}
+function roomText(c){
+  const a=c.action;req(a&&typeof a.kind==='string','部屋行動');
+  switch(c.kind){
+    case 'START':keys(a,['kind','ap']);req(c.id==='R00'&&c.exits===3&&a.kind==='EXIT'&&a.ap===1&&c.entry===null,'入口');return '開始地点。1APで脱出（再侵入不可）。';
+    case 'FINAL':keys(a,['kind','ap']);req(c.id==='R11'&&c.exits===0&&a.kind==='OBJECTIVE'&&a.ap===1&&c.entry?.kind==='SPAWN_BOSS','最終室');return '人数別証拠閾値で解禁。目的カード指定技能で1APにつき1回作業。';
+    case 'INVESTIGATE':keys(a,['kind','ap','skills']);req(a.kind==='INVESTIGATE'&&a.ap===1,'調査');skills(a.skills,2);return '1AP：'+a.skills.join('または')+'。成功で証拠1枚。2回目の失敗でもSAN-1で証拠1枚。調査済みは再獲得不可。';
+    case 'SUPPLY':keys(a,['kind','ap','skills']);req(a.kind==='SUPPLY'&&a.ap===1,'補給');skills(a.skills,c.id==='R10'?2:0);return '1AP：'+(a.skills.length?a.skills.join('または')+'で成功した場合、':'')+'アイテム1枚。成功時は部屋につき1回。失敗時は再挑戦可。';
+    case 'REST':keys(a,['kind','ap','heal','limit']);req(a.kind==='REST'&&a.ap===2&&a.heal===2&&a.limit==='PER_PLAYER','休息');return '2AP：HPまたはSANを2回復（各探索者1回）。同室に敵がいたら不可。';
+    case 'HAZARD':keys(a,['kind']);req(a.kind==='NONE'&&c.entry!==null,'危険部屋');return '処理後も通常移動に使える。';
+    default:throw new RangeError('部屋種別');
+  }
+}
+function itemText(e){
+  switch(e?.kind){
+    case 'WEAPON_DAMAGE':keys(e,['kind','amount']);req(e.amount===2,'武器');return '戦闘判定成功時の基本ダメージ2。弾数管理なし。';
+    case 'HEAL':keys(e,['kind','stat','amount','ap']);req(['HP','SAN'].includes(e.stat)&&e.ap===1,'回復');int(e.amount,1,3,'回復量');return '1AP：同室の自分か仲間の'+e.stat+'を'+e.amount+'回復。使用後捨てる。';
+    case 'CANCEL_DISADVANTAGE':keys(e,['kind','source']);req(e.source==='DARKNESS_OR_BLACKOUT','不利無効');return '所持者の暗闇・停電による不利を無効化。';
+    case 'ADVANTAGE':keys(e,['kind','scope']);req(e.scope==='R10_OR_STRENGTH_OBJECTIVE','有利');return '封鎖区画と筋力による目的判定に有利。';
+    case 'OPTIONAL_MYTHOS_ADVANTAGE':keys(e,['kind','sanCost']);req(e.sanCost===1,'代償');return '神話判定に有利を得てもよい。選んだら判定後SAN-1。';
+    case 'PREVENT_SAN_LOSS':keys(e,['kind','amount']);req(e.amount===2,'SAN軽減');return '即時：自身のSAN損失を最大2点打ち消し、捨てる。';
+    case 'SUPPRESS_ENEMY':keys(e,['kind','ap']);req(e.ap===1,'牽制');return '1AP：同室の敵1体を牽制。次の敵フェーズは行動しない。使用後捨てる。';
+    case 'CANCEL_ENTRY':{
+      keys(e,['kind','scope']);const label={HP_LOSS:'自身へのHP損失',SAN_LOSS:'自身へのSAN損失',TELEPORT:'自身への強制転送',ROOM_HAZARD:'その部屋の初回進入効果'}[e.scope];
+      req(label,'無効化の対象');return '部屋公開直後・効果処理前に宣言：'+label+'を1回無効化し、捨てる（0AP）。最終室の強敵・独立したシナリオ/脅威/イベント効果は不可。';
+    }
+    default:throw new RangeError('未対応のアイテム効果: '+e?.kind);
+  }
+}
+function compileRoomItem(c,sourceVersion){
+  const common={id:c.id,type:c.type,title:c.title,sourceVersion,artworkId:c.artworkId,artworkStatus:c.artworkStatus,change:c.change,category:null,effects:[],source:c.source};
+  req(['IMPORT','NEW'].includes(c.change)&&typeof c.source==='string'&&c.source.length>0,'カード由来');
+  if(c.type==='ROOM'){
+    req(/^R\d{2}$/.test(c.id),'部屋ID');int(c.exits,0,3,'未探索出口');
+    req(c.id==='R00'?c.kind==='START':c.id==='R11'?c.kind==='FINAL':!['START','FINAL'].includes(c.kind)&&c.exits>=1,'特別部屋区別');
+    const action=roomText(c),entry=entryText(c.entry);
+    req(c.entry?.kind!=='SPAWN_BOSS'||c.kind==='FINAL','強敵出現場所');
+    return {...common,kind:c.kind,exits:c.exits,action:c.action,entry:c.entry,rulesText:'未探索出口'+c.exits+'。'+entry+action};
+  }
+  req(c.type==='ITEM'&&/^P\d{2}$/.test(c.id)&&['EQUIPMENT','CONSUMABLE'].includes(c.kind),'アイテムID/種別');
+  const equip=['WEAPON_DAMAGE','CANCEL_DISADVANTAGE','ADVANTAGE','OPTIONAL_MYTHOS_ADVANTAGE'].includes(c.effect?.kind);
+  req(c.kind===(equip?'EQUIPMENT':'CONSUMABLE'),'装備・消耗品の区別');
+  const text=itemText(c.effect);
+  return {...common,kind:c.kind,effect:c.effect,rulesText:(c.kind==='EQUIPMENT'?'装備：':'消耗品：')+text+'所持枠2。'};
+}
+
+return {entryText,compileRoomItem};})();
+modules["packages/domain/card-catalog.mjs"]=(()=>{const {SKILLS}=modules["packages/domain/investigators.mjs"];
+const {compileEncounterCard}=modules["packages/domain/encounter-catalog.mjs"];
+const {compileRoomItem}=modules["packages/domain/room-item-catalog.mjs"];
+const {compileInvestigator}=modules["packages/domain/investigators.mjs"];
+const {requireThat:req,int,uniqueIds}=modules["packages/domain/invariants.mjs"];
+const TARGET={ALL_ELIGIBLE:'行動可能な未脱出全員',GAME:'事件全体',TEAM:'チーム',ACQUIRER:'獲得者',RANDOM_ELIGIBLE:'適格探索者1人をダイスで選択',ALL_UNESCAPED:'未脱出全員',SELF:'この敵',HIT_TARGET:'命中した対象'};
+const TIMING={WHILE_ACTIVE:'有効中',ON_ROUND_END:'ラウンド終了時',ON_SETUP_REVEAL:'開始時公開',ON_DRAW_PENDING:'抽選時に保留し正体公開後に反映',ON_REVEAL:'公開時',ON_FINAL_ROOM:'最終室',ON_ACQUIRE:'獲得時（真相公開処理後）',ON_RESOLVE:'解決時',ON_THREAT_THRESHOLD:'脅威閾値到達',ON_OBJECTIVE_ACHIEVED:'目的達成時',AFTER_OBJECTIVE_HIT:'目的達成後の攻撃命中時'};
+const BEHAVIOR={CHASE:'追跡',MOBILE:'移動型',GUARD:'守護'};
+const SUP={DECIPHERING_ASSIST:'解読の助け：次の目的進捗技能判定に有利（自動消費）',KNOWN_ROUTE:'経路把握：既知の隣接部屋への通常移動1回を0APに（宣言）'};
+const signed=n=>{int(n,-999,999,'効果量');req(n!==0,'ゼロ効果');return n>0?'+'+n:String(n)};
+const assertKeys=(e,extra=[])=>req(Object.keys(e).every(k=>['type','target','timing',...extra].includes(k)), '未知の効果属性: '+e.type);
+function effectText(e){
+  req(e&&Object.hasOwn(TARGET,e.target)&&Object.hasOwn(TIMING,e.timing),'効果の対象・発動時点');
+  const prefix=TIMING[e.timing]+'：',target=TARGET[e.target],k=e.type;
+  const targetMust=(...t)=>req(t.includes(e.target),'効果対象の不整合: '+k);
+  if(e.timing==='ON_DRAW_PENDING')req(k==='ADJUST_DIFFICULTY','保留抽選は難易度補正のみ');
+  if(['ADJUST_DIFFICULTY','ADJUST_PREPARATION','ADJUST_THREAT','ADJUST_ESCAPE_DEADLINE'].includes(k)){
+    assertKeys(e,['amount']);targetMust(k==='ADJUST_PREPARATION'?'TEAM':'GAME');
+    return prefix+({ADJUST_DIFFICULTY:'難易度',ADJUST_PREPARATION:'共有準備',ADJUST_THREAT:'脅威度',ADJUST_ESCAPE_DEADLINE:'脱出猶予'}[k])+signed(e.amount);
+  }
+  if(k==='ADJUST_STAT'){assertKeys(e,['stat','amount']);targetMust('ACQUIRER','RANDOM_ELIGIBLE','ALL_UNESCAPED','HIT_TARGET');req(['HP','SAN'].includes(e.stat),'不正な能力値');return prefix+target+'：'+e.stat+signed(e.amount)}
+  if(k==='GRANT_SUPPORT'){assertKeys(e,['support','count']);targetMust('TEAM');int(e.count,1,1,'支援回数');req(Object.hasOwn(SUP,e.support),'支援型');return prefix+'共有「'+SUP[e.support]+'」1回分'}
+  if(k==='QUEUE_EVENT'){assertKeys(e,['count','deck','chainPolicy']);targetMust('GAME');int(e.count,1,1,'追加枚数');req(e.deck==='CURRENT_PHASE'&&e.chainPolicy==='EVIDENCE_EXTRA_EVENT','追加イベント型');return prefix+'現在フェーズ・難易度の追加イベント1枚（連鎖上限適用）'}
+  if(k==='SPAWN_SPECIFIC_BOSS'){assertKeys(e,['bossId']);targetMust('GAME');req(/^B\d{2}$/.test(e.bossId),'強敵ID不正');return prefix+e.bossId+'を出現'}
+  if(k==='CHANGE_BEHAVIOR'){assertKeys(e,['threatAtLeast','behavior']);targetMust('SELF');req(Object.hasOwn(BEHAVIOR,e.behavior),'行動型');if(e.timing==='ON_THREAT_THRESHOLD')int(e.threatAtLeast,0,6,'脅威閾値');else req(e.threatAtLeast===undefined,'不要な閾値');return prefix+(e.threatAtLeast===undefined?'':'脅威'+e.threatAtLeast+'以上で')+BEHAVIOR[e.behavior]+'に変更'}
+  if(k==='SET_DEFENSE'){assertKeys(e,['value']);targetMust('SELF');int(e.value,0,99,'防御');return prefix+'防御'+e.value+'に変更'}
+  if(k==='DO_NOT_RETREAT'){assertKeys(e);targetMust('SELF');return prefix+'撤退しない'}
+  if(k==='CHOOSE_STAT_HEAL'){assertKeys(e,['stats','amount']);targetMust('RANDOM_ELIGIBLE');req(e.stats?.join(',')==='HP,SAN','回復候補');int(e.amount,1,99,'回復');return prefix+target+'：HPまたはSAN'+signed(e.amount)}
+  if(k==='NEXT_MOVE_FREE'){assertKeys(e,['count']);targetMust('RANDOM_ELIGIBLE');int(e.count,1,1,'無料移動回数');return prefix+target+'：次の移動1回0AP'}
+  if(k==='FIRST_OBSERVATION_DISADVANTAGE'){assertKeys(e);targetMust('GAME');req(e.timing==='WHILE_ACTIVE','暗闇タイミング');return prefix+'各ラウンド最初の観察判定に不利（懐中電灯で無効）'}
+  if(k==='GRANT_FINAL_NEGOTIATION'){assertKeys(e);targetMust('TEAM');req(e.timing==='ON_REVEAL','黒幕タイミング');return prefix+'チームで最終室の交渉判定1回に有利'}
+  if(k==='SPAWN_BOSS_CHOICE'){assertKeys(e,['bossIds']);targetMust('GAME');req(e.timing==='ON_FINAL_ROOM'&&Array.isArray(e.bossIds)&&e.bossIds.length===2&&e.bossIds.every(id=>/^B\d{2}$/.test(id)),'強敵抽選');uniqueIds(e.bossIds,'強敵候補');return prefix+'D6：1〜3 '+e.bossIds[0]+'／4〜6 '+e.bossIds[1]}
+  if(['SCENARIO_ROUND_THREAT','SCENARIO_ROUND_CHECK','SCENARIO_CLOSE_EXIT'].includes(k)){
+    req(e.timing==='ON_ROUND_END'&&Array.isArray(e.rounds)&&e.rounds.length>0&&new Set(e.rounds).size===e.rounds.length,'特殊状況ラウンド');e.rounds.forEach(r=>int(r,1,99,'特殊状況ラウンド'));
+    const pre=prefix+e.rounds.join('・')+'ラウンド：';
+    if(k==='SCENARIO_ROUND_THREAT'){assertKeys(e,['rounds','amount']);targetMust('GAME');return pre+'脅威'+signed(e.amount)}
+    if(k==='SCENARIO_CLOSE_EXIT'){assertKeys(e,['rounds']);targetMust('GAME');return pre+'未探索出口1つを閉鎖'}
+    assertKeys(e,['rounds','skill','stat','amount']);targetMust('ALL_ELIGIBLE');req(SKILLS.includes(e.skill)&&['HP','SAN'].includes(e.stat)&&e.amount<0,'特殊判定');return pre+target+'が'+e.skill+'判定、失敗時'+e.stat+signed(e.amount)
+  }
+  if(k==='NO_EFFECT'){assertKeys(e);targetMust('GAME');return prefix+'効果なし'}
+  if(k==='NEXT_ROUND_AP'){assertKeys(e,['amount']);targetMust('RANDOM_ELIGIBLE');return prefix+target+'：次ラウンドAP'+signed(e.amount)}
+  if(k==='SPAWN_NORMAL_ENEMY'){assertKeys(e,['count']);targetMust('GAME');int(e.count,1,1,'出現数');return prefix+'通常敵1体出現'}
+  if(k==='MOVE_FARTHEST_ROOM'){assertKeys(e);targetMust('RANDOM_ELIGIBLE');return prefix+target+'：最遠部屋へ転送'}
+  if(k==='NEXT_EMERGENCY_EXIT_THRESHOLD'){assertKeys(e,['amount']);targetMust('GAME');return prefix+'次の非常出口必要値'+signed(e.amount)}
+  throw new Error('未対応の効果型: '+k);
+}
+function compileCatalog(files){
+  req(Array.isArray(files)&&files.length>0,'カードセットなし');
+  const cards=files.flatMap(file=>{
+    req(file?.schemaVersion===1&&file.status==='REVIEW'&&typeof file.contentVersion==='string'&&Array.isArray(file.cards),'カードセット形式');
+    return file.cards.map(c=>{
+      req(typeof c.title==='string'&&c.title.length>0&&typeof c.artworkId==='string'&&c.artworkStatus==='NOT_CREATED','カード名/アート参照');
+      if(['NORMAL_ENEMY','NORMAL_EVENT','MADNESS'].includes(c.type)||c.type==='BOSS'&&c.combat)return compileEncounterCard(c,file.contentVersion);
+      if(c.type==='INVESTIGATOR')return compileInvestigator(c,file.contentVersion);
+      if(['ROOM','ITEM'].includes(c.type))return compileRoomItem(c,file.contentVersion);
+      const evidence=Array.isArray(c.onAcquireEffects);
+      const type=evidence?'EVIDENCE':c.type;
+      req(['EVIDENCE','SETTING','INCIDENT','SITUATION','MASTERMIND','MYTHOS','OBJECTIVE','BOSS','ESCAPE_EVENT'].includes(type),'カード種別');
+      const prefix={EVIDENCE:'Q',SETTING:'S',INCIDENT:'C',SITUATION:'T',MASTERMIND:'K',MYTHOS:'M',OBJECTIVE:'G',BOSS:'B',ESCAPE_EVENT:'EX'}[type];
+      req(new RegExp('^'+prefix+'[0-9]{2,}$').test(c.id),'IDと種別: '+c.id);
+      const effects=evidence?c.onAcquireEffects.map(e=>({...e,timing:'ON_ACQUIRE'})):c.effects;
+      req(Array.isArray(effects)&&effects.length>0,'効果なし: '+c.id);
+      if(type==='EVIDENCE')req(['BENEFIT','COST','HAZARD','EVENT'].includes(c.category),'証拠分類');
+      if(type==='ESCAPE_EVENT')req(['FORTUNE','CALM','ANOMALY','CRISIS','CALAMITY'].includes(c.category),'脱出分類');
+      const scenarioAllowed={
+        SETTING:{ON_SETUP_REVEAL:['NO_EFFECT']},
+        INCIDENT:{ON_SETUP_REVEAL:['ADJUST_DIFFICULTY','ADJUST_PREPARATION','ADJUST_STAT','NO_EFFECT']},
+        SITUATION:{ON_SETUP_REVEAL:['ADJUST_DIFFICULTY','ADJUST_PREPARATION','ADJUST_STAT','NO_EFFECT'],WHILE_ACTIVE:['FIRST_OBSERVATION_DISADVANTAGE'],ON_ROUND_END:['SCENARIO_ROUND_THREAT','SCENARIO_ROUND_CHECK','SCENARIO_CLOSE_EXIT']},
+        MASTERMIND:{ON_DRAW_PENDING:['ADJUST_DIFFICULTY'],ON_REVEAL:['ADJUST_DIFFICULTY','ADJUST_THREAT','ADJUST_PREPARATION','GRANT_FINAL_NEGOTIATION','NO_EFFECT']},
+        MYTHOS:{ON_DRAW_PENDING:['ADJUST_DIFFICULTY'],ON_REVEAL:['ADJUST_DIFFICULTY','ADJUST_THREAT','ADJUST_PREPARATION','NO_EFFECT'],ON_FINAL_ROOM:['SPAWN_SPECIFIC_BOSS','SPAWN_BOSS_CHOICE']},
+        OBJECTIVE:{ON_DRAW_PENDING:['ADJUST_DIFFICULTY'],ON_REVEAL:['ADJUST_DIFFICULTY','ADJUST_THREAT','ADJUST_PREPARATION','NO_EFFECT']}
+      };
+      if(scenarioAllowed[type]){
+        for(const e of effects){
+          req(scenarioAllowed[type][e.timing]?.includes(e.type),'シナリオ種別と効果の不一致: '+c.id);
+          if(e.type==='ADJUST_STAT')req(e.target==='RANDOM_ELIGIBLE','開始時被害の対象');
+        }
+        if(type==='MYTHOS')req(effects.filter(e=>e.timing==='ON_FINAL_ROOM').length===1,'強敵出現定義は1つ');
+      }
+      const lines=evidence?['証拠数+1（チーム共有）']:[];lines.push(...effects.map(effectText));
+      if(type==='OBJECTIVE'){req(Array.isArray(c.hints)&&c.hints.length===2&&c.hints.every(h=>typeof h==='string'&&h.length>0),'ヒント');req(Array.isArray(c.skills)&&c.skills.length===3&&new Set(c.skills).size===3&&c.skills.every(h=>SKILLS.includes(h)),'目的技能');lines.unshift('目的進捗の技能：'+c.skills.join('・'));lines.unshift('ヒント1：'+c.hints[0],'ヒント2：'+c.hints[1])}
+      if(type==='BOSS'){const b=c.enemy;int(b.baseHp,1,999,'強敵HP');int(b.defense,0,99,'防御');int(b.attackDice,4,20,'攻撃D');int(b.damage,1,999,'ダメージ');req(['HP','SAN'].includes(b.damageStat)&&Object.hasOwn(BEHAVIOR,b.initialBehavior)&&typeof b.weakness==='string','強敵定義');lines.unshift('HP'+b.baseHp+'／防御'+b.defense+'／攻撃D'+b.attackDice+'・'+b.damage+b.damageStat+'ダメージ／弱点：'+b.weakness+'／初期行動：'+BEHAVIOR[b.initialBehavior])}
+      return {id:c.id,type,title:c.title,sourceVersion:file.contentVersion,artworkId:c.artworkId,artworkStatus:c.artworkStatus,change:c.change??'DRAFT',category:c.category??null,effects,rulesText:lines.join('。')+'。',...(c.flavorText?{flavorText:c.flavorText}:{}),...(c.enemy?{enemy:c.enemy}:{}),...(c.hints?{hints:c.hints,skills:c.skills}:{})};
+    });
+  });
+  uniqueIds(cards.map(c=>c.id),'カードID');
+  for(const c of cards)for(const e of c.effects)if(['SPAWN_SPECIFIC_BOSS','SPAWN_BOSS_CHOICE'].includes(e.type))for(const id of e.bossIds??[e.bossId])req(cards.some(b=>b.id===id&&b.type==='BOSS'),'参照先強敵が存在しません: '+id);
+  return {schemaVersion:1,status:'REVIEW_PARTIAL',visibility:'AUTHORING_ONLY_NOT_GAME_DTO',standalonePlayable:false,cards};
+}
+function paperReference(catalog){
+  return ['# THE UNKNOWN 共通カード効果一覧（試作）','','紙・Web共通の制作資料。ネタバレを含む。原カードの一部のみ移行済み、全カードセットや正式印刷PDFではない。','PATCHは既存カードの追加効果のみ。','数値・対象・例外は検証調整用。','',...catalog.cards.flatMap(c=>['## '+c.id+' '+c.title,'種別: '+c.type+' / '+c.change+' / '+c.sourceVersion,...(c.flavorText?[c.flavorText]:[]),...(c.type==='INVESTIGATOR'?['役割：'+c.identity,'弱点：'+c.weakness,'固有能力は実行未実装。']:[]),'',c.rulesText,''])].join('\n');
+}
+
+return {compileCatalog,paperReference};})();
+modules["packages/domain/target-selection.mjs"]=(()=>{const {int,uniqueIds,requireThat:req}=modules["packages/domain/invariants.mjs"];
+// 既にカード固有条件で絞った同順位候補だけを渡す。抽選手段をDomainに固定しない。
+function selectTarget(eligibleIds,random){
+  uniqueIds(eligibleIds,'対象候補');if(!eligibleIds.length)return null;if(eligibleIds.length===1)return eligibleIds[0];
+  req(typeof random?.uniformInt==='function','RandomPort が必要');
+  return eligibleIds[int(random.uniformInt(0,eligibleIds.length-1),0,eligibleIds.length-1,'対象抽選')];
+}
+
+return {selectTarget};})();
+modules["packages/domain/room-map.mjs"]=(()=>{const {int,requireThat:req,uniqueIds}=modules["packages/domain/invariants.mjs"];
+const {selectTarget}=modules["packages/domain/target-selection.mjs"];
+const card=(c,id)=>{const found=c.cards.find(x=>x.type==='ROOM'&&x.id===id);req(found,'不明な部屋: '+id);return found};
+function roomDeckIds(catalog){return catalog.cards.filter(c=>c.type==='ROOM'&&c.kind!=='START'&&c.kind!=='FINAL').map(c=>c.id)}
+function exactPermutation(order,ids,label='山札'){
+  req(Array.isArray(order),label+'形式');uniqueIds(order,label+'カードID');uniqueIds(ids,label+'候補');
+  req(order.length===ids.length&&order.every(id=>ids.includes(id)),label+'は完全な合法順列であること');
+  return [...order];
+}
+// Uniform without replacement. No filtering/reroll based on investigation or hazard.
+function shuffleIds(ids,random){
+  uniqueIds(ids,'シャッフル対象');req(typeof random?.uniformInt==='function','乱数ポート');
+  const order=[...ids];
+  for(let i=order.length-1;i>0;i--){const j=int(random.uniformInt(0,i),0,i,'シャッフル出目');[order[i],order[j]]=[order[j],order[i]]}
+  return order;
+}
+function shuffledRoomDeck(catalog,random){return shuffleIds(roomDeckIds(catalog),random)}
+function revealed(c){return {id:c.id,remainingExits:c.exits,neighbors:[],investigateFailures:0,investigated:false,supplyUsed:false,specialRestUsedBy:[]}}
+function createRoomMap(catalog,roomOrder){
+  const order=exactPermutation(roomOrder,roomDeckIds(catalog),'部屋山札');
+  req(order.length>0,'部屋山札が空');
+  return {rooms:{R00:revealed(card(catalog,'R00'))},deck:order};
+}
+function get(map,id){req(Object.hasOwn(map.rooms,id),'未公開部屋: '+id);return map.rooms[id]}
+function join(map,catalog,from,id,consumeExit){
+  const origin=get(map,from);req(!Object.hasOwn(map.rooms,id),'部屋重複');
+  const next=structuredClone(map),n=next.rooms[from],room=revealed(card(catalog,id));
+  if(consumeExit){req(n.remainingExits>0,'未探索出口なし');n.remainingExits--}
+  n.neighbors.push(id);room.neighbors.push(from);next.rooms[id]=room;
+  return next;
+}
+function revealNext(map,catalog,from){
+  get(map,from);req(map.deck.length>0,'部屋山札切れ');
+  let m=map;
+  if(map.rooms[from].remainingExits===0){
+    req(from==='R00'&&Object.values(map.rooms).every(x=>x.remainingExits===0),'未探索出口なし');
+    m=structuredClone(map);m.rooms.R00.remainingExits=1;
+  }
+  const id=m.deck[0],next=join(m,catalog,from,id,true);next.deck=next.deck.slice(1);
+  if(next.deck.length===0)for(const room of Object.values(next.rooms))room.remainingExits=0;
+  return {map:next,roomId:id,entry:card(catalog,id).entry};
+}
+function placeFinalRoom(map,catalog,from,unlocked){
+  req(unlocked===true,'最終室未解禁');const next=join(map,catalog,from,'R11',false);
+  return {map:next,roomId:'R11',entry:card(catalog,'R11').entry};
+}
+function isAdjacent(map,from,to){return get(map,from).neighbors.includes(to)&&get(map,to).neighbors.includes(from)}
+function distances(map,from){
+  get(map,from);const d=new Map([[from,0]]),queue=[from];
+  for(let i=0;i<queue.length;i++){const id=queue[i];for(const neighbor of get(map,id).neighbors){req(get(map,neighbor).neighbors.includes(id),'通路非対称');if(!d.has(neighbor)){d.set(neighbor,d.get(id)+1);queue.push(neighbor)}}}
+  req(d.size===Object.keys(map.rooms).length,'未接続部屋');return d;
+}
+function farthestRooms(map,from){
+  const d=distances(map,from);const max=Math.max(...d.values());
+  return [...d].filter(([id,v])=>id!==from&&v===max).map(([id])=>id).sort();
+}
+function farthestRoom(map,from,random){return selectTarget(farthestRooms(map,from),random)}
+function publicRoomMap(map){return {rooms:structuredClone(map.rooms),remainingRoomCount:map.deck.length}}
+
+return {roomDeckIds,exactPermutation,shuffleIds,shuffledRoomDeck,createRoomMap,revealNext,placeFinalRoom,isAdjacent,distances,farthestRooms,farthestRoom,publicRoomMap};})();
+modules["packages/application/simulation-input.mjs"]=(()=>{const {createHash}=cryptoShim;
+const {roomDeckIds,shuffleIds}=modules["packages/domain/room-map.mjs"];
+// Reproducible independent random stream; rejection avoids modulo bias.
+function seededRandom(seed){
+  if(typeof seed!=='string'||!seed.length)throw new TypeError('seed required');
+  let counter=0;
+  return {uniformInt(min,max){
+    const span=max-min+1;
+    if(!Number.isSafeInteger(min)||!Number.isSafeInteger(max)||span<1||span>2**32)throw new RangeError('invalid range');
+    const limit=2**32-(2**32%span);
+    for(;;){const x=createHash('sha256').update(JSON.stringify([seed,counter++])).digest().readUInt32BE(0);if(x<limit)return min+x%span;}
+  }};
+}
+function plannedSeeds(playerCount,difficulty,count=1000){
+  if(![2,3,4].includes(playerCount)||![1,2,3,4,5].includes(difficulty)||!Number.isSafeInteger(count)||count<1)throw new RangeError('invalid condition');
+  return Array.from({length:count},(_,i)=>`TU-v0.1.5:${playerCount}:${difficulty}:${i}`);
+}
+function delayedInvestigationOrder(catalog){
+  const ids=roomDeckIds(catalog),isInvestigation=id=>catalog.cards.find(c=>c.id===id).kind==='INVESTIGATE';
+  return [...ids.filter(id=>!isInvestigation(id)),...ids.filter(isInvestigation)];
+}
+function simulationRoomOrder(catalog,seed){return shuffleIds(roomDeckIds(catalog),seededRandom(seed));}
+
+return {seededRandom,plannedSeeds,delayedInvestigationOrder,simulationRoomOrder};})();
+modules["packages/domain/difficulty.mjs"]=(()=>{const {int,id,requireThat:req,uniqueIds}=modules["packages/domain/invariants.mjs"];
+// PENDING はサーバー内部でのみ保持する。公開側は active だけを扱う。
+function effectiveDifficulty(base,modifiers=[]) {
+  int(base,1,5,'基本難易度');req(Array.isArray(modifiers),'補正一覧');
+  uniqueIds(modifiers.map(x=>x.id),'補正ID');
+  let level=base;
+  for(const m of modifiers){int(m.delta,-Number.MAX_SAFE_INTEGER,Number.MAX_SAFE_INTEGER,'難易度補正');req(['ACTIVE','PENDING'].includes(m.status),'補正状態');if(m.status==='ACTIVE')level+=m.delta}
+  int(level,-Number.MAX_SAFE_INTEGER,Number.MAX_SAFE_INTEGER,'難易度合計');
+  return Math.max(1,level);
+}
+function levelSettings(r,level) {
+  int(level,1,Number.MAX_SAFE_INTEGER,'現在難易度');
+  if(level<=7)return {...r.difficulty[level-1]};
+  const u=r.upperDifficulty;
+  return {level,name:'終焉+',deadline:Math.max(u.deadlineFloor,u.deadlineIntercept-level),revealTarget:Math.max(u.revealFloor,u.revealIntercept-Math.floor((level-u.revealLevelOffset)/2)),initialThreat:Math.min(r.threat.max,level-u.threatLevelOffset),bossHpBonus:level-u.bossLevelOffset,disadvantageThreat:0,disadvantageD6:level-u.disadvantageD6Offset,completeVictoryTarget:null};
+}
+function publicDifficulty(base,modifiers) {
+  return {baseDifficulty:base,effectiveDifficulty:effectiveDifficulty(base,modifiers),modifiers:modifiers.filter(m=>m.status==='ACTIVE').map(m=>({id:m.id,delta:m.delta}))};
+}
+function registerModifier(base,modifiers,modifier) {
+  id(modifier.id);req(modifier.delta!==0,'ゼロ補正');const found=modifiers.find(m=>m.id===modifier.id);
+  if(found){req(found.delta===modifier.delta&&found.status===modifier.status,'同じ補正IDの衝突');return modifiers.map(m=>({...m}))}
+  const next=[...modifiers.map(m=>({...m})),{id:modifier.id,delta:modifier.delta,status:modifier.status}];effectiveDifficulty(base,next);return next;
+}
+function revealModifiers(base,modifiers,ids) {
+  uniqueIds(ids,'公開補正ID');req(ids.every(id=>modifiers.some(m=>m.id===id)),'未登録補正の公開');
+  const next=modifiers.map(m=>({...m,status:ids.includes(m.id)?'ACTIVE':m.status}));
+  effectiveDifficulty(base,next);return next;
+}
+function deadlineProjection(r,{level,phase,elapsed,offset=0,floor=0,escapeStart=0,escapeStartLevel=level,absoluteDeadline=null}) {
+  req(['NORMAL','ESCAPE'].includes(phase),'進行フェーズ');
+  int(elapsed,0,Number.MAX_SAFE_INTEGER,'経過');int(offset,-Number.MAX_SAFE_INTEGER,Number.MAX_SAFE_INTEGER,'期限補正');int(floor,0,Number.MAX_SAFE_INTEGER,'期限下限');
+  let raw=levelSettings(r,level).deadline+offset;
+  if(phase==='ESCAPE'){int(escapeStart,0,elapsed,'脱出開始');raw=escapeStart+r.escapeGrace+levelSettings(r,level).deadline-levelSettings(r,escapeStartLevel).deadline+offset}
+  int(raw,-Number.MAX_SAFE_INTEGER,Number.MAX_SAFE_INTEGER,'計算期限');
+  let display=Math.max(0,raw,floor);
+  if(absoluteDeadline!==null){int(absoluteDeadline,0,Number.MAX_SAFE_INTEGER,'絶対期限');display=Math.min(display,absoluteDeadline)}
+  return {raw,deadline:display,remaining:Math.max(0,display-elapsed)};
+}
+// 設計案：一度期限が過ぎていれば再延長しない。結果確定済みも呼び出さない。
+function updateDeadline(r,input,newLevel) {
+  const prev=deadlineProjection(r,input);
+  if(prev.deadline<=input.elapsed||newLevel===input.level)return {...input};
+  return {...input,level:newLevel,floor:input.elapsed+1};
+}
+function enemyHealth(r,level,enemy) {
+  req(['NORMAL','BOSS'].includes(enemy.kind),'敵種別');
+  int(enemy.baseHp,1,Number.MAX_SAFE_INTEGER,'基本HP');int(enemy.damage,0,Number.MAX_SAFE_INTEGER,'被ダメージ');
+  req(typeof enemy.defeated==='boolean','撃退済みフラグ');
+  const n=enemy.playerAdjustment??0,c=enemy.cardAdjustment??0;
+  int(n,-Number.MAX_SAFE_INTEGER,Number.MAX_SAFE_INTEGER,'人数HP補正');int(c,-Number.MAX_SAFE_INTEGER,Number.MAX_SAFE_INTEGER,'個別HP補正');
+  const bonus=enemy.kind==='BOSS'?levelSettings(r,level).bossHpBonus:Math.max(0,Math.floor((level-r.normalEnemyHpBonus.levelOffset)/r.normalEnemyHpBonus.divisor));
+  int(level,1,Number.MAX_SAFE_INTEGER,'現在難易度');
+  const maxHp=Math.max(1,enemy.baseHp+n+c+bonus);int(maxHp,1,Number.MAX_SAFE_INTEGER,'最大HP');
+  return {maxHp,hp:enemy.defeated?0:Math.max(1,maxHp-enemy.damage),damage:enemy.damage,defeated:enemy.defeated};
+}
+
+return {effectiveDifficulty,levelSettings,publicDifficulty,registerModifier,revealModifiers,deadlineProjection,updateDeadline,enemyHealth};})();
+modules["packages/domain/action-points.mjs"]=(()=>{const {int,requireThat:req,uniqueIds,clamp}=modules["packages/domain/invariants.mjs"];
+const {levelSettings}=modules["packages/domain/difficulty.mjs"];
+function apPlan(r,{playerCount,eligibleIds,level,threat}){
+  int(playerCount,r.players.min,r.players.max,'開始人数');uniqueIds(eligibleIds,'行動可能探索者ID');req(eligibleIds.length<=playerCount,'行動可能人数');
+  int(threat,r.threat.min,r.threat.max,'脅威度');
+  const s=levelSettings(r,level),disadvantage=s.disadvantageThreat!==null&&threat>=s.disadvantageThreat;
+  const fixed=playerCount===2&&!disadvantage;
+  return {playerCount,eligibleIds:[...eligibleIds],disadvantage,fixed,d6Count:fixed?0:disadvantage?s.disadvantageD6:1};
+}
+function apRoll(r,input,{d6,d20}){
+  const plan=apPlan(r,input);
+  req(Array.isArray(d6)&&d6.length===plan.d6Count,'D6の個数が不正です');d6.forEach(x=>int(x,1,6,'D6'));int(d20,1,20,'D20');
+  // 大きな上位難易度でも Math.min(...array) の引数上限に依存しない。
+  const low=d6.reduce((n,x)=>Math.min(n,x),6);
+  let base=plan.fixed?r.ap.twoPlayerFixedPool:r.ap.d6Pool[low-1];
+  if(plan.playerCount===2&&plan.disadvantage)base=Math.min(base,r.ap.twoPlayerDisadvantageCap);
+  const delta=r.ap.d20Delta[d20-1],pool=clamp(base+delta,0,plan.eligibleIds.length);
+  return {...plan,base,delta,pool,dice:{d6:[...d6],d20}};
+}
+function allocateAp(r,input,dice,allocatedIds){
+  const result=apRoll(r,input,dice);uniqueIds(allocatedIds,'配分先');
+  req(allocatedIds.length<=result.pool&&allocatedIds.every(id=>result.eligibleIds.includes(id)),'運命AP配分が不正です');
+  return {roll:result,allocation:result.eligibleIds.map(id=>({id,ap:Math.min(r.ap.personalMax,r.ap.basic+(allocatedIds.includes(id)?1:0))})),discarded:result.pool-allocatedIds.length};
+}
+
+return {apPlan,apRoll,allocateAp};})();
+modules["packages/domain/player-balance.mjs"]=(()=>{const {int,requireThat:req,deepFreeze}=modules["packages/domain/invariants.mjs"];
+const keys=['hint1','hint2','reveal','objectiveProgress','partialEvidence','normalEnemyCap','normalEnemyHpBonus','bossHpBonus'];
+function validateBalanceReview(data){
+  req(data?.schemaVersion===1&&data.status==='REVIEW'&&Array.isArray(data.profiles)&&data.profiles.length===3,'人数調整試案');
+  for(let i=0;i<3;i++){const p=data.profiles[i];req(p.players===i+2,'人数順');for(const k of keys)int(p[k],0,99,k);req(p.hint1>=1&&p.hint1<p.hint2&&p.hint2<p.reveal&&p.partialEvidence>=1&&p.partialEvidence<p.reveal,'証拠閾値');req(p.objectiveProgress>=p.players&&p.normalEnemyCap>=1,'目的進捗・敵上限');}
+  const m=data.madness;req(m?.rounding==='FLOOR'&&m.minimum===1,'狂気閾値方式');for(const k of ['first','second']){int(m[k].numerator,1,100,'狂気分子');int(m[k].denominator,1,100,'狂気分母');req(m[k].numerator<m[k].denominator,'狂気分数')};req(m.first.numerator/m.first.denominator>m.second.numerator/m.second.denominator,'狂気閾値順');
+  return deepFreeze(data);
+}
+// 開始人数固定。行動不能や早期脱出で必要証拠・進捗や敵HPを引き下げない。
+function playerBalance(review,startingPlayers){int(startingPlayers,2,4,'開始人数');return {...review.profiles[startingPlayers-2]}}
+function evidenceMilestones(review,startingPlayers,previous,next){
+  int(previous,0,999,'前証拠');int(next,previous,999,'後証拠');
+  const p=playerBalance(review,startingPlayers);
+  return [['HINT1',p.hint1],['HINT2',p.hint2],['MASTERMIND',p.hint2],['MYTHOS',p.hint2],['OBJECTIVE',p.reveal]].filter(([,t])=>previous<t&&next>=t).map(([key])=>key);
+}
+function enemyPlayerAdjustment(review,startingPlayers,kind){
+  const p=playerBalance(review,startingPlayers);req(['NORMAL','BOSS'].includes(kind),'敵種別');
+  return kind==='BOSS'?p.bossHpBonus:p.normalEnemyHpBonus;
+}
+function madnessThresholds(review,maxSan){
+  int(maxSan,4,999,'最大SAN');const m=review.madness;
+  const threshold=k=>Math.max(m.minimum,Math.floor(maxSan*m[k].numerator/m[k].denominator));
+  const first=threshold('first'),second=threshold('second');req(first>second,'狂気閾値が重複');return [first,second];
+}
+// 回復後の再低下では引かない。既に発動した閾値は番号(1,2)で事件中保持。
+function madnessCrossings(review,{maxSan,before,after,triggered=[]}){
+  const thresholds=madnessThresholds(review,maxSan);int(before,0,maxSan,'以前のSAN');int(after,0,maxSan,'現在のSAN');
+  req(Array.isArray(triggered)&&triggered.every(x=>x===1||x===2)&&new Set(triggered).size===triggered.length,'狂気発動ID');
+  const crossed=thresholds.flatMap((threshold,i)=>before>threshold&&after<=threshold&&!triggered.includes(i+1)?[{id:i+1,threshold}]:[]);
+  return {crossed,triggered:[...triggered,...crossed.map(x=>x.id)].sort()};
+}
+
+return {validateBalanceReview,playerBalance,evidenceMilestones,enemyPlayerAdjustment,madnessThresholds,madnessCrossings};})();
+modules["packages/domain/outcome.mjs"]=(()=>{const {int,uniqueIds,requireThat:req}=modules["packages/domain/invariants.mjs"];
+function validateRoster(players){req(Array.isArray(players)&&players.length>=2&&players.length<=4,'探索者人数');uniqueIds(players.map(p=>p.id));for(const p of players){int(p.hp,0,Number.MAX_SAFE_INTEGER,'HP');int(p.san,0,Number.MAX_SAFE_INTEGER,'SAN');req(typeof p.escaped==='boolean','脱出状態')}}
+const active=p=>p.hp>0&&p.san>0&&!p.escaped;
+function objectiveCriteria({players,contributorIds,progress,requiredProgress}){
+  validateRoster(players);uniqueIds(contributorIds,'貢献者ID');req(contributorIds.every(id=>players.some(p=>p.id===id)),'不明な貢献者');int(progress,0,Number.MAX_SAFE_INTEGER,'目的進捗');int(requiredProgress,1,Number.MAX_SAFE_INTEGER,'必要進捗');
+  const requiredIds=players.filter(active).map(p=>p.id),missing=requiredIds.filter(id=>!contributorIds.includes(id));
+  return {requiredIds,missing,progressMet:progress>=requiredProgress,criteriaMet:progress>=requiredProgress&&missing.length===0};
+}
+// これだけで事件を終わらせない。終了判定と部分勝利条件は未確定。
+function completeVictory({players,objectiveAchievedInTime}){
+  validateRoster(players);req(typeof objectiveAchievedInTime==='boolean','目的達成状態');
+  return objectiveAchievedInTime&&players.every(p=>p.escaped);
+}
+function lossCandidates({players,mode,finalized}){
+  validateRoster(players);req(['SINGLE','CAMPAIGN'].includes(mode)&&typeof finalized==='boolean','事件状態');
+  return mode==='CAMPAIGN'&&finalized?players.filter(p=>!p.escaped).map(p=>p.id):[];
+}
+
+// Review policy: caller supplies the provisional partial-victory threshold.
+// No result is emitted until the authoritative game runner signals finalization.
+function finalizedOutcome({players,objectiveAchievedInTime,finalized,evidenceCount,partialEvidenceRequired,mode}){
+  validateRoster(players);req(typeof finalized==='boolean','終了状態');
+  req(typeof objectiveAchievedInTime==='boolean','目的達成状態');
+  int(evidenceCount,0,Number.MAX_SAFE_INTEGER,'証拠数');
+  int(partialEvidenceRequired,1,Number.MAX_SAFE_INTEGER,'部分勝利必要証拠数');
+  req(['SINGLE','CAMPAIGN'].includes(mode),'事件モード');
+  if(!finalized)return null;
+  const survivedIds=players.filter(p=>p.escaped).map(p=>p.id);
+  const outcome=completeVictory({players,objectiveAchievedInTime})?'COMPLETE_VICTORY':survivedIds.length>0&&evidenceCount>=partialEvidenceRequired?'PARTIAL_VICTORY':'DEFEAT';
+  return {outcome,points:{COMPLETE_VICTORY:5,PARTIAL_VICTORY:1,DEFEAT:0}[outcome],survivedIds,lostIds:lossCandidates({players,mode,finalized})};
+}
+
+return {active,objectiveCriteria,completeVictory,lossCandidates,finalizedOutcome};})();
+modules["packages/domain/exploration.mjs"]=(()=>{// Pure exploration component, not Game aggregate. All commands/rolls are trusted domain inputs.
+// EXTERNAL tasks deliberately block progress until the future aggregate resolves them.
+const {int,requireThat:req,uniqueIds,clamp}=modules["packages/domain/invariants.mjs"];
+const {investigatorRoster,checkSkill}=modules["packages/domain/investigators.mjs"];
+const {allocateAp}=modules["packages/domain/action-points.mjs"];
+const {madnessCrossings,playerBalance}=modules["packages/domain/player-balance.mjs"];
+const {active}=modules["packages/domain/outcome.mjs"];
+const {createRoomMap,exactPermutation,revealNext,isAdjacent,placeFinalRoom,farthestRooms,farthestRoom,publicRoomMap}=modules["packages/domain/room-map.mjs"];
+function definition(catalog,id,type){const c=catalog.cards.find(x=>x.id===id&&x.type===type);req(c,'不明な'+type+': '+id);return c}
+function person(s,id){const p=s.players.find(x=>x.id===id);req(p,'不明な探索者');return p}
+function spend(p,ap){req(active(p),'行動不能または脱出済み');req(p.ap>=ap,'AP不足');p.ap-=ap}
+function held(catalog,p,id){req(p.items.includes(id),'未所持アイテム');return definition(catalog,id,'ITEM')}
+function discard(s,p,id){const index=p.items.indexOf(id);req(index>=0,'所持品なし');p.items.splice(index,1);s.discardedItems.push(id)}
+function queue(s,tasks){if(tasks.length){req(s.pending===null,'効果処理が競合');s.pending={kind:'EXTERNAL',tasks}}}
+function loss(review,p,stat,amount){
+  int(amount,0,999,'損失');req(['HP','SAN'].includes(stat),'損失種別');const k=stat==='HP'?'hp':'san',before=p[k];
+  if(stat==='HP'&&amount>0&&p.defenseShield>0){amount=Math.max(0,amount-p.defenseShield);p.defenseShield=0}
+  p[k]=Math.max(0,p[k]-amount);if(!active(p))p.ap=0;
+  if(stat==='HP')return [];
+  const found=madnessCrossings(review,{maxSan:p.maxSan,before,after:p.san,triggered:p.madnessTriggered});p.madnessTriggered=found.triggered;
+  return found.crossed.map(c=>({kind:'DRAW_MADNESS',playerId:p.id,threshold:c.threshold,thresholdId:c.id}));
+}
+function heal(p,stat,amount){
+  req(['HP','SAN'].includes(stat),'回復種別');const [val,max]=stat==='HP'?['hp','maxHp']:['san','maxSan'];
+  p[val]=clamp(p[val]+amount,0,p[max]); // never restores AP within the current round
+}
+const itemIds=catalog=>catalog.cards.filter(c=>c.type==='ITEM').map(c=>c.id);
+function createExplorationState(catalog,{roster,roomOrder,itemOrder}){
+  req(Array.isArray(roster)&&roster.length>=2&&roster.length<=4,'開始人数');uniqueIds(roster.map(x=>x.id),'探索者個体ID');
+  const snapshots=investigatorRoster(catalog,roster.map(x=>x.definitionId));
+  let selected=[];
+  for(const x of roster){req(Array.isArray(x.itemIds)&&x.itemIds.length===2,'初期所持品2枚');x.itemIds.forEach(id=>definition(catalog,id,'ITEM'));selected.push(...x.itemIds)}
+  uniqueIds(selected,'初期アイテム');
+  const items=itemIds(catalog).filter(id=>!selected.includes(id));
+  const state={status:'EXPLORATION_COMPONENT_ONLY',startingPlayers:roster.length,round:0,map:createRoomMap(catalog,roomOrder),players:roster.map((x,i)=>({...snapshots[i],id:x.id,roomId:'R00',items:[...x.itemIds],ap:0,escaped:false,madnessTriggered:[]})),itemDeck:exactPermutation(itemOrder,items,'装備山札'),discardedItems:[],pending:null,history:[]};
+  return state;
+}
+// Only the future game aggregate may authorize a new round after enemy/end-round/outcome handling.
+function beginExplorationRound(rules,state,{level,threat,dice,allocatedIds}){
+  req(state.pending===null,'未解決効果あり');const s=structuredClone(state);
+  const eligibleIds=s.players.filter(active).map(p=>p.id);
+  const a=allocateAp(rules,{playerCount:s.startingPlayers,eligibleIds,level,threat},dice,allocatedIds);
+  s.round++;for(const p of s.players)p.ap=a.allocation.find(x=>x.id===p.id)?.ap??0;
+  s.history.push({kind:'BEGIN_EXPLORATION_ROUND',round:s.round,allocation:a.allocation,dice:structuredClone(dice)});
+  return s;
+}
+function afterMove(s,result,p){
+  s.map=result.map;p.roomId=result.roomId;
+  if(result.entry)s.pending={kind:'ENTRY',playerId:p.id,roomId:p.roomId,entry:structuredClone(result.entry)};
+}
+function skill(p,skillName,rolls,allowed,modifiers={}){
+  req(allowed.includes(skillName),'この部屋の指定技能ではない');
+  return checkSkill(p.skills[skillName]??4,{advantage:modifiers.advantage??false,disadvantage:modifiers.disadvantage??false},rolls)
+}
+function departing(review,s,p,ctx,command){
+  if((ctx.enemyRoomIds??[]).includes(p.roomId)){
+    const r=skill(p,'隠密',command.stealthRolls,['隠密'],ctx.stealthModifiers);
+    if(!r.success)loss(review,p,'HP',1); // original 0.3 p.7: pay HP and still move
+  }else req(command.stealthRolls===undefined,'不要な隠密判定');
+}
+function supply(s,p,room){
+  req(!room.supplyUsed&&s.itemDeck.length>0,'補給不可（使用済み・山札切れ）');
+  room.supplyUsed=true;
+  const id=s.itemDeck.shift();
+  if(p.items.length<2)p.items.push(id);
+  else s.pending={kind:'ITEM_CHOICE',playerId:p.id,drawnItemId:id};
+}
+function resolveEntry(catalog,review,s,command,ctx){
+  const pending=s.pending;
+  req(pending?.kind==='ENTRY'&&pending.playerId===command.playerId,'進入効果の対象不一致');
+  const p=person(s,pending.playerId),e=pending.entry; // applies even if mover became incapacitated on departure
+  let cancelled=false, amount=e.amount??0;
+  if(command.itemId!==undefined){
+    const item=held(catalog,p,command.itemId),effect=item.effect;
+    if(effect.kind==='PREVENT_SAN_LOSS'){
+      req(e.kind==='LOSS'&&e.stat==='SAN','護符はSAN損失のみ');amount=Math.max(0,amount-effect.amount);discard(s,p,item.id);
+    }else{
+      req(effect.kind==='CANCEL_ENTRY','選択アイテムは部屋効果を無効化できない');
+      const ok=effect.scope==='ROOM_HAZARD'&&e.kind!=='SPAWN_BOSS'||effect.scope==='HP_LOSS'&&e.kind==='LOSS'&&e.stat==='HP'||effect.scope==='SAN_LOSS'&&e.kind==='LOSS'&&e.stat==='SAN'||effect.scope==='TELEPORT'&&e.kind==='TELEPORT_FARTHEST';
+      req(ok,'無効化の対象外');cancelled=true;discard(s,p,item.id);
+    }
+  }
+  s.pending=null;
+  if(!cancelled){
+    if(e.kind==='LOSS'){queue(s,loss(review,p,e.stat,amount))}
+    else if(e.kind==='TELEPORT_FARTHEST'){
+      const candidates=farthestRooms(s.map,p.roomId);req(candidates.length>0,'転送先なし');
+      const to=farthestRoom(s.map,p.roomId,ctx.random);p.roomId=to;
+      s.history.push({kind:'TELEPORT',playerId:p.id,candidates,to});
+    }else if(['SPAWN_NORMAL','DRAW_EVENT','SPAWN_BOSS'].includes(e.kind)){
+      queue(s,[{kind:e.kind,roomId:pending.roomId,playerId:p.id,source:'ROOM_ENTRY'}]);
+    }else throw new RangeError('未対応の進入効果');
+  }
+}
+function applyExplorationCommand(rules,review,catalog,state,command,ctx={}){
+  req(state.status==='EXPLORATION_COMPONENT_ONLY'&&state.round>=1,'探索ラウンド未開始');
+  req(command&&typeof command.kind==='string','コマンド');
+  const s=structuredClone(state);const p=person(s,command.playerId);
+  if(s.pending){
+    req(s.pending.kind!=='EXTERNAL','ゲーム集約の効果解決待ち');
+    if(s.pending.kind==='ENTRY'){
+      req(command.kind==='RESOLVE_ENTRY','進入効果を先に解決');
+      resolveEntry(catalog,review,s,command,ctx);
+    }else{
+      req(s.pending.kind==='ITEM_CHOICE'&&command.kind==='RESOLVE_ITEM'&&p.id===s.pending.playerId,'取得アイテムの処理待ち');
+      const drawn=s.pending.drawnItemId,discardId=command.discardId;
+      req(discardId===drawn||p.items.includes(discardId),'破棄対象不正');
+      if(discardId===drawn)s.discardedItems.push(drawn);else{discard(s,p,discardId);p.items.push(drawn)}
+      s.pending=null;
+    }
+  }else{
+    const node=s.map.rooms[p.roomId],card=definition(catalog,p.roomId,'ROOM');
+    switch(command.kind){
+      case 'EXPLORE':{
+        const r=revealNext(s.map,catalog,p.roomId);spend(p,1);departing(review,s,p,ctx,command);afterMove(s,r,p);break;
+      }
+      case 'MOVE':
+        req(isAdjacent(s.map,p.roomId,command.to),'既知の隣接部屋に限る');
+        if(ctx.freeMove===true)req(active(p),'行動不能または脱出済み');else spend(p,1);departing(review,s,p,ctx,command);p.roomId=command.to;break;
+      case 'PLACE_FINAL':{
+        int(ctx.evidenceCount,0,999,'証拠数（集約からの入力）');
+        const unlocked=ctx.evidenceCount>=playerBalance(review,s.startingPlayers).reveal;
+        const r=placeFinalRoom(s.map,catalog,p.roomId,unlocked);spend(p,1);departing(review,s,p,ctx,command);afterMove(s,r,p);break;
+      }
+      case 'INVESTIGATE':{
+        req(card.action.kind==='INVESTIGATE'&&!node.investigated,'調査済みまたは対象外');spend(p,1);
+        const result=skill(p,command.skill,command.rolls,card.action.skills,ctx.skillModifiers);
+        const tasks=[];
+        if(!result.success){node.investigateFailures++;if(node.investigateFailures===2)tasks.push(...loss(review,p,'SAN',1))}
+        if(result.success||node.investigateFailures===2){
+          node.investigated=true;tasks.push({kind:'ACQUIRE_EVIDENCE',playerId:p.id,roomId:node.id,count:1});
+        }
+        queue(s,tasks);break;
+      }
+      case 'SUPPLY':{
+        req(card.action.kind==='SUPPLY'&&!node.supplyUsed&&s.itemDeck.length>0,'補給不可');spend(p,1);
+        if(card.action.skills.length){
+          const mod={...ctx.skillModifiers,advantage:Boolean(ctx.skillModifiers?.advantage||p.items.includes('P05'))};
+          if(!skill(p,command.skill,command.rolls,card.action.skills,mod).success)break;
+        }else req(command.rolls===undefined,'この補給は判定不要');
+        supply(s,p,node);break;
+      }
+      case 'REST':{
+        req(!(ctx.enemyRoomIds??[]).includes(p.roomId),'敵と同室では休息不可');spend(p,2);
+        const special=card.action.kind==='REST'&&!node.specialRestUsedBy.includes(p.id);
+        if(special)node.specialRestUsedBy.push(p.id);
+        heal(p,command.stat,special?2:1);break;
+      }
+      case 'USE_HEAL_ITEM':{
+        const item=held(catalog,p,command.itemId),target=person(s,command.targetId);
+        req(item.effect.kind==='HEAL'&&!target.escaped&&target.roomId===p.roomId,'回復アイテム/対象が不適格');
+        spend(p,item.effect.ap);heal(target,item.effect.stat,item.effect.amount);discard(s,p,item.id);break;
+      }
+      case 'EXIT':
+        req(p.roomId==='R00','入口でのみ通常脱出可');spend(p,1);p.escaped=true;p.ap=0;break;
+      default:throw new RangeError('未対応の探索コマンド: '+command.kind);
+    }
+  }
+  s.history.push({kind:command.kind,playerId:p.id,roomId:p.roomId,ap:p.ap,round:s.round});
+  return s;
+}
+// Public preview deliberately omits both ordered decks and undisclosed catalog/secret info.
+function explorationPublicProjection(s){
+  return {status:s.status,round:s.round,startingPlayers:s.startingPlayers,map:publicRoomMap(s.map),players:structuredClone(s.players),remainingItemCount:s.itemDeck.length,pending:structuredClone(s.pending)};
+}
+
+return {loss,heal,itemIds,createExplorationState,beginExplorationRound,applyExplorationCommand,explorationPublicProjection};})();
+modules["packages/domain/scenario.mjs"]=(()=>{// Internal scenario component. Only scenarioPublicProjection is safe for players.
+const {requireThat:req,int}=modules["packages/domain/invariants.mjs"];
+const {effectiveDifficulty,levelSettings,deadlineProjection,updateDeadline}=modules["packages/domain/difficulty.mjs"];
+const SCENARIO_TYPES=Object.freeze(['SETTING','INCIDENT','SITUATION','MASTERMIND','MYTHOS','OBJECTIVE']);
+const PUBLIC_TYPES=SCENARIO_TYPES.slice(0,3);
+const get=(catalog,id)=>{const c=catalog.cards.find(c=>c.id===id);req(c,'シナリオカード不明');return c};
+function scenarioPools(catalog){
+  return Object.fromEntries(SCENARIO_TYPES.map(type=>{
+    const ids=catalog.cards.filter(c=>c.type===type).map(c=>c.id);req(ids.length>0,'シナリオ分類不足');return [type,ids]
+  }))
+}
+function drawScenario(rules,catalog,baseLevel,random,selection){
+  int(baseLevel,1,5,'基本難易度');const pools=scenarioPools(catalog),cards={};
+  if(selection!==undefined)req(selection&&Object.keys(selection).length===SCENARIO_TYPES.length,'固定抽選は全6分類が必要');
+  for(const type of SCENARIO_TYPES){
+    const ids=pools[type];
+    const id=selection===undefined?(req(typeof random?.uniformInt==='function','シナリオ乱数ポート'),ids[int(random.uniformInt(0,ids.length-1),0,ids.length-1,'シナリオ抽選')]):selection[type];
+    req(ids.includes(id),'シナリオ分類の不一致: '+type);cards[type]=id
+  }
+  const modifiers=[],setupEffects=[];
+  for(const type of SCENARIO_TYPES){
+    const c=get(catalog,cards[type]),visible=PUBLIC_TYPES.includes(type);
+    c.effects.forEach((e,i)=>{
+      if(e.type==='ADJUST_DIFFICULTY'){
+        req(visible?e.timing==='ON_SETUP_REVEAL':['ON_DRAW_PENDING','ON_REVEAL'].includes(e.timing),'難易度効果の公開時点');
+        modifiers.push({id:c.id+'-'+i,cardId:c.id,delta:e.amount,status:visible?'ACTIVE':'PENDING'})
+      }else if(visible&&e.timing==='ON_SETUP_REVEAL')setupEffects.push({cardId:c.id,effect:e})
+    })
+  }
+  const setupLevel=effectiveDifficulty(baseLevel,modifiers);
+  return {cards,baseLevel,setupLevel,modifiers,revealed:[...PUBLIC_TYPES],hints:[],setupEffects,
+    revealTarget:levelSettings(rules,setupLevel).revealTarget,normalDeadlineState:{level:setupLevel,phase:'NORMAL',elapsed:0},observedRound:0,firstObservationDisadvantage:get(catalog,cards.SITUATION).effects.some(e=>e.type==='FIRST_OBSERVATION_DISADVANTAGE'),
+    finalNegotiation:0,objective:{progress:0,contributors:[],achievedRound:null},revealRewardApplied:false
+  }
+}
+// Mutates enclosing cloned tactical state only. All new modifiers are activated in one batch.
+function revealScenario(rules,catalog,s,marks){
+  const sc=s.tactical.scenario;req(sc,'シナリオ未設定');const revealed=[],effects=[],hintCards=[];
+  for(const mark of marks){
+    if(mark==='HINT1'||mark==='HINT2'){
+      const n=mark==='HINT1'?0:1;if(sc.hints.length<=n){req(sc.hints.length===n,'ヒントの順序');sc.hints.push(get(catalog,sc.cards.OBJECTIVE).hints[n]);hintCards.push(mark)}
+      continue
+    }
+    req(['MASTERMIND','MYTHOS','OBJECTIVE'].includes(mark),'公開分類');
+    if(sc.revealed.includes(mark))continue;
+    const c=get(catalog,sc.cards[mark]);sc.revealed.push(mark);revealed.push({type:mark,id:c.id});
+    sc.modifiers.filter(m=>m.cardId===c.id).forEach(m=>m.status='ACTIVE');
+    for(const effect of c.effects.filter(e=>e.timing==='ON_REVEAL'&&e.type!=='ADJUST_DIFFICULTY'))effects.push({cardId:c.id,effect});
+  }
+  const oldLevel=s.tactical.level,newLevel=effectiveDifficulty(sc.baseLevel,sc.modifiers);
+  const elapsed=s.tactical.stage==='ROUND_EVENT_DONE'?s.round:Math.max(0,s.round-1);
+  sc.normalDeadlineState=updateDeadline(rules,{...sc.normalDeadlineState,elapsed},newLevel);
+  s.tactical.level=newLevel;
+  return {revealed,hintCards,effects,oldLevel,newLevel,objectiveNewlyRevealed:revealed.some(x=>x.type==='OBJECTIVE')};
+}
+function scenarioBoss(catalog,sc,random){
+  req(sc.revealed.includes('MYTHOS'),'神話存在未公開');
+  const effects=get(catalog,sc.cards.MYTHOS).effects.filter(e=>e.timing==='ON_FINAL_ROOM');
+  req(effects.length===1,'強敵出現定義');const e=effects[0];
+  if(e.type==='SPAWN_SPECIFIC_BOSS')return e.bossId;
+  req(e.type==='SPAWN_BOSS_CHOICE','強敵型');req(typeof random?.uniformInt==='function','強敵抽選ポート');
+  return e.bossIds[int(random.uniformInt(1,6),1,6,'強敵出現D6')<=3?0:1]
+}
+function scenarioSituation(catalog,sc){return get(catalog,sc.cards.SITUATION).effects}
+function scenarioObjective(catalog,sc){req(sc.revealed.includes('OBJECTIVE'),'目的未公開');return get(catalog,sc.cards.OBJECTIVE)}
+function scenarioPublicProjection(rules,catalog,s){
+  const sc=s.tactical.scenario;
+  const elapsed=s.tactical.stage==='ROUND_EVENT_DONE'?s.round:Math.max(0,s.round-1);
+  return {baseLevel:sc.baseLevel,setupLevel:sc.setupLevel,currentLevel:s.tactical.level,
+    revealTarget:sc.revealTarget,requiredEvidence:sc.requiredEvidence,objectiveDeadline:deadlineProjection(rules,{...sc.normalDeadlineState,elapsed}).deadline,
+    cards:sc.revealed.map(type=>{const c=get(catalog,sc.cards[type]);return {type,id:c.id,title:c.title,flavorText:c.flavorText??'',rulesText:c.rulesText,...(type==='OBJECTIVE'?{skills:[...c.skills]}:{})}}),
+    hints:[...sc.hints],modifiers:sc.modifiers.filter(m=>m.status==='ACTIVE').map(({id,cardId,delta})=>({id,cardId,delta})),
+    objective:sc.revealed.includes('OBJECTIVE')?structuredClone(sc.objective):null,finalNegotiation:sc.finalNegotiation};
+}
+
+return {SCENARIO_TYPES,scenarioPools,drawScenario,revealScenario,scenarioBoss,scenarioSituation,scenarioObjective,scenarioPublicProjection};})();
+modules["packages/domain/events.mjs"]=(()=>{const {int,requireThat:req}=modules["packages/domain/invariants.mjs"];
+function eventDistribution(r,phase,level){
+  int(level,1,Number.MAX_SAFE_INTEGER,'現在難易度');req(['NORMAL','ESCAPE'].includes(phase),'終了済みまたは不正なフェーズ');
+  const e=r.event,deck=phase==='NORMAL'?'NORMAL':'ESCAPE',weights=[...e[phase.toLowerCase()][Math.min(level,5)-1]];
+  // 平穏→異変の順に各段階を最大5ptずつ減らす。下限で停止する。
+  let extra=Math.max(0,level-5);
+  for(const [idx,floor] of [[1,e.calmFloor],[2,e.anomalyFloor]]){
+    const available=Math.max(0,weights[idx]-floor),steps=Math.min(extra,Math.ceil(available/e.upperTransfer));
+    const moved=Math.min(available,steps*e.upperTransfer);weights[idx]-=moved;weights[4]+=moved;extra-=steps;
+  }
+  return {deck,weights};
+}
+function classifyEvent(r,phase,level,roll){
+  int(roll,1,100,'D100');const {deck,weights}=eventDistribution(r,phase,level);
+  let cumulative=0;const i=weights.findIndex(weight=>roll<=(cumulative+=weight));req(i>=0,'分類不能');
+  return {deck,category:r.event.categories[i],label:r.event.categoryLabels[i]};
+}
+// 追加イベントは根操作1回。毎ラウンドの必須イベントとは独立。
+function evidenceExtraEvent({phase,alreadyUsed}){
+  req(['NORMAL','ESCAPE'].includes(phase),'終了済みまたは不正なフェーズ');req(typeof alreadyUsed==='boolean','誘発枠');
+  return alreadyUsed?{type:'ADJUST_THREAT',amount:1,alreadyUsed:true}:{type:'QUEUE_EVENT',deck:phase,alreadyUsed:true};
+}
+
+return {eventDistribution,classifyEvent,evidenceExtraEvent};})();
+modules["packages/domain/combat.mjs"]=(()=>{// Internal mutation helpers: the enclosing tactical command clones state before use.
+const {requireThat:req,int}=modules["packages/domain/invariants.mjs"];
+const {enemyHealth}=modules["packages/domain/difficulty.mjs"];
+const {playerBalance,enemyPlayerAdjustment}=modules["packages/domain/player-balance.mjs"];
+const {active}=modules["packages/domain/outcome.mjs"];
+const {distances,exactPermutation,shuffleIds}=modules["packages/domain/room-map.mjs"];
+const {selectTarget}=modules["packages/domain/target-selection.mjs"];
+const living=e=>!e.defeated&&!e.retreated;
+const normalEnemyIds=catalog=>catalog.cards.filter(c=>c.type==='NORMAL_ENEMY').map(c=>c.id);
+const definition=(catalog,id)=>{const c=catalog.cards.find(c=>c.id===id&&['NORMAL_ENEMY','BOSS'].includes(c.type));req(c,'敵カード不明');return c};
+function select(list,random){return selectTarget(list.map(x=>x.id),random)}
+function createCombat(catalog,normalOrder){return {enemies:[],normalDeck:exactPermutation(normalOrder,normalEnemyIds(catalog),'通常敵山札'),normalDiscard:[],nextEnemyId:1}}
+function enemyProfile(rules,catalog,level,threat,enemy){
+  int(threat,0,6,'脅威');const c=definition(catalog,enemy.cardId),base=c.enemy;
+  const p={...base,behavior:base.initialBehavior,moveLimit:1,healOther:0,globalLowest:false,optionalSan:0,apLoss:0,sanLoss:0,negotiate:false,medicine:false};
+  function apply(x){
+    switch(x.kind){
+      case 'ATTACK_DICE':p.attackDice=x.value;break;
+      case 'DAMAGE_STAT':p.damageStat=x.value;break;
+      case 'DEFENSE':p.defense=x.value;break;
+      case 'BEHAVIOR':p.behavior=x.value;break;
+      case 'DAMAGE_BONUS':p.damage=Math.min(3,p.damage+x.amount);break;
+      case 'NEGOTIATE_DEFEAT':p.negotiate=true;break;
+      case 'MEDICINE_SUPPRESS':p.medicine=true;break;
+      case 'OPTIONAL_SAN_INSTEAD':p.optionalSan=x.amount;break;
+      case 'GLOBAL_LOWEST_HP':p.globalLowest=true;break;
+      case 'MOVE_LIMIT':p.moveLimit=x.value;break;
+      case 'HEAL_OTHER':p.healOther=x.amount;break;
+      case 'AP_LOSS_ON_HIT':p.apLoss=x.amount;break;
+      case 'SAN_LOSS_ON_HIT':p.sanLoss=x.amount;break;
+      // Objective immediate effects are handled once by markBossObjective.
+      case 'RETREAT':case 'NEXT_ROUND_DEADLINE':case 'SPAWN_NORMAL':case 'HEAL_SELF':case 'THREAT':break;
+      default:throw new RangeError('敵能力未対応: '+x.kind)
+    }
+  }
+  if(c.combat){
+    c.combat.traits.forEach(apply);
+    c.combat.thresholds.filter(x=>threat>=x.at).sort((a,b)=>a.at-b.at).forEach(apply);
+    if(enemy.objectiveApplied)c.combat.objective.forEach(apply);
+  }else{
+    for(const x of c.effects){
+      if(x.timing==='ON_THREAT_THRESHOLD'&&threat>=x.threatAtLeast&&x.type==='CHANGE_BEHAVIOR')p.behavior=x.behavior;
+      if(enemy.objectiveApplied&&x.timing==='ON_OBJECTIVE_ACHIEVED'){
+        if(x.type==='CHANGE_BEHAVIOR')p.behavior=x.behavior;
+        else if(x.type==='SET_DEFENSE')p.defense=x.value;
+        else req(x.type==='DO_NOT_RETREAT','強敵の目的効果未実装');
+      }
+      if(enemy.objectiveApplied&&x.timing==='AFTER_OBJECTIVE_HIT'){req(x.type==='ADJUST_STAT'&&x.stat==='SAN'&&x.amount<=0,'強敵命中効果未実装');p.sanLoss+=-x.amount}
+    }
+  }
+  if(enemy.weaknessExposed)p.defense=0;
+  const {damage:damageTaken,...health}=enemyHealth(rules,level,enemy);
+  return {...p,...health,damageTaken,retreated:enemy.retreated};
+}
+function spawnEnemy(rules,review,catalog,s,kind,roomId,random,bossId){
+  req(Object.hasOwn(s.map.rooms,roomId),'出現場所 is unknown');
+  const b=s.tactical.combat;let cardId;
+  if(kind==='NORMAL'){
+    if(b.enemies.filter(e=>living(e)&&e.kind==='NORMAL').length>=playerBalance(review,s.startingPlayers).normalEnemyCap)return {status:'CAP_REACHED'};
+    if(!b.normalDeck.length&&b.normalDiscard.length){b.normalDeck=shuffleIds(b.normalDiscard,random);b.normalDiscard=[]}
+    if(!b.normalDeck.length)return {status:'EMPTY'};
+    cardId=b.normalDeck.shift();
+  }else{
+    req(kind==='BOSS'&&typeof bossId==='string','強敵ID');req(!b.enemies.some(e=>e.kind==='BOSS'),'強敵は1体のみ');cardId=bossId;
+  }
+  const c=definition(catalog,cardId);req((kind==='NORMAL'&&c.type==='NORMAL_ENEMY')||(kind==='BOSS'&&c.type==='BOSS'),'敵カード種別');
+  const e={id:'enemy-'+b.nextEnemyId++,cardId,kind,roomId,baseHp:c.enemy.baseHp,playerAdjustment:enemyPlayerAdjustment(review,s.startingPlayers,kind),damage:0,defeated:false,retreated:false,suppressed:false,weaknessExposed:false,objectiveApplied:false};
+  enemyHealth(rules,s.tactical.level,e);
+  b.enemies.push(e);return {status:'SPAWNED',enemyId:e.id,cardId,roomId};
+}
+function defeat(s,e){if(e.defeated||e.retreated)return;e.defeated=true;if(e.kind==='NORMAL')s.tactical.combat.normalDiscard.push(e.cardId)}
+function damageEnemy(rules,s,e,amount){
+  int(amount,1,999,'敵被害');req(living(e),'撃退済み敵');const hp=enemyHealth(rules,s.tactical.level,e).hp;e.damage+=amount;if(amount>=hp)defeat(s,e)
+}
+function healEnemy(s,e,amount){int(amount,0,999,'敵回復');req(living(e),'撃退済み敵');e.damage=Math.max(0,e.damage-amount)}
+function pGet(s,id){const p=s.players.find(p=>p.id===id);req(p,'探索者ID');return p}
+function eGet(s,id){const e=s.tactical.combat.enemies.find(e=>e.id===id&&living(e));req(e,'敵ID/撃退済み');return e}
+function combatAction(rules,catalog,s,cmd,api){
+  const p=pGet(s,cmd.playerId);req(active(p)&&p.ap>=1,'行動不能またはAP不足');
+  if(cmd.kind==='DEFEND'){p.ap--;p.defenseShield=2;return {kind:cmd.kind,playerId:p.id}}
+  const enemy=eGet(s,cmd.enemyId);req(enemy.roomId===p.roomId,'敵が同室にいない');
+  const profile=enemyProfile(rules,catalog,s.tactical.level,s.tactical.threat,enemy);
+  if(cmd.kind==='USE_LANTERN'){
+    req(p.items.includes('P08'),'非常用ランタン未所持');p.ap--;p.items=p.items.filter(id=>id!=='P08');s.discardedItems.push('P08');enemy.suppressed=true;
+    return {kind:cmd.kind,enemyId:enemy.id};
+  }
+  if(cmd.kind==='ATTACK')req(cmd.skill===undefined||cmd.skill==='戦闘','攻撃技能');
+  if(cmd.kind==='SUPPRESS')req(['戦闘','隠密'].includes(cmd.skill),'牽制技能');
+  if(cmd.kind==='WEAKNESS')req(enemy.kind==='BOSS','通常敵は弱点行動不可');
+  if(cmd.kind==='NEGOTIATE')req(profile.negotiate,'交渉できない敵');
+  if(cmd.kind==='MEDICINE')req(profile.medicine,'医学を使えない敵');
+  const skill={ATTACK:'戦闘',SUPPRESS:cmd.skill,WEAKNESS:profile.weakness,NEGOTIATE:'交渉',MEDICINE:'医学'}[cmd.kind];req(skill,'戦闘行動');
+  p.ap--;const result=api.skill(s,p,skill);
+  if(result.success){
+    if(cmd.kind==='ATTACK'){
+      const base=p.items.includes('P01')?2:1,bonus=p.ability?.kind==='ATTACK_DAMAGE_BONUS'?p.ability.amount:0;
+      const damage=Math.max(1,base+bonus+(result.result==='CRITICAL'?1:0)-profile.defense);
+      damageEnemy(rules,s,enemy,damage);return {kind:cmd.kind,enemyId:enemy.id,roll:result,damage,defeated:enemy.defeated}
+    }
+    if(cmd.kind==='NEGOTIATE')defeat(s,enemy);
+    else {enemy.suppressed=true;if(cmd.kind==='WEAKNESS')enemy.weaknessExposed=true}
+  }else if(cmd.kind==='NEGOTIATE'&&result.result==='FUMBLE'){
+    api.loss(s,p,'SAN',1);
+  }else if(cmd.kind==='ATTACK'&&result.result==='FUMBLE'){
+    const roll=api.roll(6),others=s.players.filter(x=>x.id!==p.id&&!x.escaped&&x.roomId===p.roomId);
+    const id=roll>=4&&others.length?select(others,api.random):p.id;api.loss(s,pGet(s,id),'HP',1);
+  }
+  return {kind:cmd.kind,enemyId:enemy.id,roll:result,defeated:enemy.defeated,suppressed:enemy.suppressed}
+}
+function chooseTarget(s,enemy,profile,random){
+  let candidates=s.players.filter(active);
+  if(!candidates.length)return null;
+  const d=distances(s.map,enemy.roomId);
+  if(profile.globalLowest){const hp=Math.min(...candidates.map(p=>p.hp));candidates=candidates.filter(p=>p.hp===hp)}
+  else{
+    const distance=Math.min(...candidates.map(p=>d.get(p.roomId)));candidates=candidates.filter(p=>d.get(p.roomId)===distance);
+    if(distance===0){const hp=Math.min(...candidates.map(p=>p.hp));candidates=candidates.filter(p=>p.hp===hp)}
+  }
+  return pGet(s,select(candidates,random));
+}
+function attackTarget(s,enemy,profile,target,api){
+  const roll=api.roll(profile.attackDice);if(roll<3)return {roll,targetId:target.id,hit:false};
+  let stat=profile.damageStat,damage=profile.damage+(roll===profile.attackDice?1:0);
+  if(stat==='HP'&&profile.optionalSan&&api.chooseShadowSan(target,enemy,damage)){stat='SAN';damage=profile.optionalSan}
+  api.loss(s,target,stat,damage);
+  if(profile.sanLoss)api.loss(s,target,'SAN',profile.sanLoss);
+  if(profile.apLoss)target.nextApLoss=(target.nextApLoss??0)+profile.apLoss;
+  return {roll,targetId:target.id,hit:true,stat,damage,apLoss:profile.apLoss,extraSanLoss:profile.sanLoss}
+}
+function enemyTurn(rules,catalog,s,enemyId,api){
+  const enemy=eGet(s,enemyId),p=enemyProfile(rules,catalog,s.tactical.level,s.tactical.threat,enemy);
+  if(enemy.suppressed){enemy.suppressed=false;enemy.weaknessExposed=false;return {kind:'SUPPRESSED',enemyId}}
+  if(p.healOther){
+    const candidates=s.tactical.combat.enemies.filter(e=>e.id!==enemy.id&&living(e)&&e.roomId===enemy.roomId&&enemyHealth(rules,s.tactical.level,e).hp<enemyHealth(rules,s.tactical.level,e).maxHp);
+    if(candidates.length){const target=eGet(s,select(candidates,api.random));healEnemy(s,target,p.healOther);return {kind:'HEAL_OTHER',enemyId,targetId:target.id,amount:p.healOther}}
+  }
+  let target=chooseTarget(s,enemy,p,api.random);if(!target)return {kind:'NO_TARGET',enemyId};
+  if(target.roomId===enemy.roomId)return {kind:'ATTACK',enemyId,...attackTarget(s,enemy,p,target,api)};
+  if(p.behavior==='GUARD')return {kind:'GUARD',enemyId};
+  const from=enemy.roomId;
+  for(let i=0;i<p.moveLimit&&enemy.roomId!==target.roomId;i++){
+    const d=distances(s.map,target.roomId),candidates=s.map.rooms[enemy.roomId].neighbors.filter(id=>d.get(id)===d.get(enemy.roomId)-1).sort();
+    enemy.roomId=selectTarget(candidates,api.random);req(enemy.roomId,'最短移動経路');
+  }
+  if(p.behavior==='CHASE'){
+    // Chase may attack an eligible investigator in the reached room, even if another shortest-path target is further away.
+    const candidates=s.players.filter(x=>active(x)&&x.roomId===enemy.roomId);
+    if(candidates.length){const hp=Math.min(...candidates.map(x=>x.hp));target=pGet(s,select(candidates.filter(x=>x.hp===hp),api.random));return {kind:'MOVE_ATTACK',enemyId,from,to:enemy.roomId,...attackTarget(s,enemy,p,target,api)}}
+  }
+  return {kind:'MOVE',enemyId,from,to:enemy.roomId};
+}
+function enemyPhaseOrder(s){return s.tactical.combat.enemies.filter(living).sort((a,b)=>Number(a.kind==='BOSS')-Number(b.kind==='BOSS')).map(e=>e.id)}
+function markBossObjective(rules,catalog,s,enemyId){
+  const enemy=s.tactical.combat.enemies.find(e=>e.id===enemyId&&e.kind==='BOSS');req(enemy,'強敵ID');
+  if(!living(enemy)||enemy.objectiveApplied)return [];
+  enemy.objectiveApplied=true;const c=definition(catalog,enemy.cardId),tasks=[];
+  for(const r of c.combat?.objective??[]){
+    if(r.kind==='RETREAT')enemy.retreated=true;
+    else if(r.kind==='HEAL_SELF')healEnemy(s,enemy,r.amount);
+    else if(r.kind==='SPAWN_NORMAL')tasks.push({kind:'SPAWN_NORMAL',roomId:enemy.roomId,source:'BOSS_OBJECTIVE'});
+    else if(r.kind==='THREAT')tasks.push({kind:'ADJUST_THREAT',amount:r.amount});
+    else if(r.kind==='NEXT_ROUND_DEADLINE')tasks.push({kind:'ABSOLUTE_ESCAPE_DEADLINE',deadline:s.round+1});
+  }
+  return tasks
+}
+
+return {living,normalEnemyIds,createCombat,enemyProfile,spawnEnemy,damageEnemy,healEnemy,combatAction,enemyTurn,enemyPhaseOrder,markBossObjective};})();
+modules["packages/domain/tactical.mjs"]=(()=>{// Tactical integration trial. Not the complete Game aggregate or network/API authority.
+const {requireThat:req,int,clamp}=modules["packages/domain/invariants.mjs"];
+const {active,objectiveCriteria}=modules["packages/domain/outcome.mjs"];
+const {checkSkill}=modules["packages/domain/investigators.mjs"];
+const {applyExplorationCommand,beginExplorationRound,explorationPublicProjection,loss,heal}=modules["packages/domain/exploration.mjs"];
+const {exactPermutation,shuffleIds,farthestRoom}=modules["packages/domain/room-map.mjs"];
+const {selectTarget}=modules["packages/domain/target-selection.mjs"];
+const {levelSettings,deadlineProjection}=modules["packages/domain/difficulty.mjs"];
+const {drawScenario,revealScenario,scenarioBoss,scenarioSituation,scenarioObjective,scenarioPublicProjection}=modules["packages/domain/scenario.mjs"];
+const {evidenceMilestones,playerBalance}=modules["packages/domain/player-balance.mjs"];
+const {classifyEvent,evidenceExtraEvent}=modules["packages/domain/events.mjs"];
+const {createCombat,normalEnemyIds,living,spawnEnemy,combatAction,enemyTurn,enemyPhaseOrder,enemyProfile,markBossObjective}=modules["packages/domain/combat.mjs"];
+function card(catalog,id){const c=catalog.cards.find(x=>x.id===id);req(c,'カード不明: '+id);return c}
+function person(s,id){const p=s.players.find(x=>x.id===id);req(p,'探索者ID');return p}
+function choose(candidates,fn,label){req(candidates.length>0,label+'候補なし');if(candidates.length===1)return candidates[0];req(typeof fn==='function',label+'選択が必要');const id=fn([...candidates]);req(candidates.includes(id),label+'不正');return id}
+function pile(ids,order,random,label){return {deck:order===undefined?shuffleIds(ids,random):exactPermutation(order,ids,label),discard:[]}}
+function draw(p,random,recycle=true){if(!p.deck.length&&recycle&&p.discard.length){p.deck=shuffleIds(p.discard,random);p.discard=[]}return p.deck.shift()??null}
+const ids=(catalog,type)=>catalog.cards.filter(c=>c.type===type).map(c=>c.id);
+const catIds=(catalog,type,category)=>catalog.cards.filter(c=>c.type===type&&c.category===category).map(c=>c.id);
+function createTacticalState(rules,catalog,exploration,{level=3,threat=levelSettings(rules,level).initialThreat,phase='NORMAL',preparation=2,orders={},random,bossId=null}={}){
+  req(exploration.round===0&&exploration.pending===null,'探索開始前の状態');int(level,1,Number.MAX_SAFE_INTEGER,'現在難易度');int(threat,0,6,'脅威');int(preparation,0,3,'準備');req(['NORMAL','ESCAPE'].includes(phase),'事件フェーズ');
+  if(bossId!==null)req(card(catalog,bossId).type==='BOSS','強敵ID');
+  const s=structuredClone(exploration),eventPiles={};
+  for(const kind of ['NORMAL','ESCAPE']){
+    eventPiles[kind]={};
+    for(const category of rules.event.categories){
+      const allowed=catIds(catalog,kind==='NORMAL'?'NORMAL_EVENT':'ESCAPE_EVENT',category);req(allowed.length,'分類カード不足');
+      eventPiles[kind][category]=pile(allowed,orders.events?.[kind]?.[category],random,kind+' '+category);
+    }
+  }
+  s.tactical={status:'TACTICAL_TRIAL',level,threat,phase,preparation,stage:'READY',combat:createCombat(catalog,orders.normalEnemies??shuffleIds(normalEnemyIds(catalog),random)),eventPiles,madness:pile(ids(catalog,'MADNESS'),orders.madness,random,'狂気'),evidence:pile(ids(catalog,'EVIDENCE'),orders.evidence,random,'証拠'),evidenceOwned:[],milestones:[],support:{DECIPHERING_ASSIST:0,KNOWN_ROUTE:0},blackoutUntilRound:0,escapeOffset:0,emergencyExitBonus:0,absoluteEscapeDeadline:null,bossId,extraEventUsed:false,deferred:[],firstThreatSpawned:false,initialThreatPending:threat>=2,enemyQueue:[],log:[]};
+  for(const p of s.players){p.heldMadness=[];p.aided=false;p.nextApLoss=0;p.freeMove=0;p.defenseShield=0}
+  return s
+}
+// Scenario-enabled entry point. Prior component fixtures continue using createTacticalState.
+function createScenarioTacticalState(rules,review,catalog,exploration,{baseLevel=3,selection,preparation=2,orders={},random,decisions}={}){
+  const scenario=drawScenario(rules,catalog,baseLevel,random,selection);
+  const s=createTacticalState(rules,catalog,exploration,{level:scenario.setupLevel,preparation,orders,random});
+  scenario.requiredEvidence=playerBalance(review,s.startingPlayers).reveal;
+  scenario.objective.requiredProgress=playerBalance(review,s.startingPlayers).objectiveProgress;
+  s.tactical.scenario=scenario;
+  const tasks=scenario.setupEffects.map(e=>({kind:'SCENARIO_EFFECT',...e}));
+  scenario.setupEffects=[];
+  schedule(s,tasks);
+  return s.pending?resolveTasks(rules,review,catalog,s,{random,decisions}):s
+}
+function log(s,record){s.tactical.log.push({round:s.round,...record})}
+function consumeMadness(s,p,id){const idx=p.heldMadness.indexOf(id);if(idx<0)return false;p.heldMadness.splice(idx,1);s.tactical.madness.discard.push(id);return true}
+function statLoss(review,s,p,stat,amount,options,tasks){
+  if(p.escaped)return;
+  if(stat==='SAN'&&amount>0&&p.items.includes('P07')&&options.decisions?.useSanWard?.(p.id,amount)===true){
+    p.items=p.items.filter(id=>id!=='P07');s.discardedItems.push('P07');amount=Math.max(0,amount-2);log(s,{kind:'WARD',playerId:p.id})
+  }
+  const key=stat==='HP'?'hp':'san',before=p[key];
+  tasks.push(...loss(review,p,stat,amount));log(s,{kind:'STAT_LOSS',playerId:p.id,stat,from:before,to:p[key]})
+}
+function skillPlan(s,p,skill,extra={}){
+  let advantage=Boolean(extra.advantage),disadvantage=Boolean(extra.disadvantage),afterSan=0;
+  if(p.aided){p.aided=false;if(!consumeMadness(s,p,'F03'))advantage=true}
+  if(skill==='観察'){
+    if(consumeMadness(s,p,'F01'))disadvantage=true;
+    const sc=s.tactical.scenario;
+    if(sc?.firstObservationDisadvantage&&sc.observedRound!==s.round){sc.observedRound=s.round;if(!p.items.includes('P04'))disadvantage=true}
+
+    if(s.tactical.blackoutUntilRound>=s.round&&!p.items.includes('P04'))disadvantage=true;
+  }
+  if(skill==='交渉'&&p.roomId==='R11'&&s.tactical.scenario?.finalNegotiation>0){s.tactical.scenario.finalNegotiation--;advantage=true}
+  if(consumeMadness(s,p,'F04')){advantage=true;afterSan=1}
+  return {advantage,disadvantage,afterSan}
+}
+function rand(options,min,max){req(typeof options.random?.uniformInt==='function','乱数ポート');return int(options.random.uniformInt(min,max),min,max,'出目')}
+function skillRoll(s,p,name,options,plan){
+  const sides=p.skills[name]??4,n=plan.advantage!==plan.disadvantage?2:1,rolls=Array.from({length:n},()=>rand(options,1,sides));
+  return {rolls,result:checkSkill(sides,plan,rolls)}
+}
+function apiFor(review,options,tasks){
+  return {random:options.random,roll:sides=>rand(options,1,sides),
+    loss:(s,p,stat,amount)=>statLoss(review,s,p,stat,amount,options,tasks),
+    skill:(s,p,name)=>{
+      const plan=skillPlan(s,p,name),{result}=skillRoll(s,p,name,options,plan);
+      if(plan.afterSan)statLoss(review,s,p,'SAN',plan.afterSan,options,tasks);
+      log(s,{kind:'SKILL',playerId:p.id,skill:name,result});return result
+    },
+    chooseShadowSan:(p,e,damage)=>{req(typeof options.decisions?.shadowSan==='function','影の徘徊者の被害選択が必要');const x=options.decisions.shadowSan(p.id,e.id,damage);req(typeof x==='boolean','被害選択');return x}
+  }
+}
+function eligible(s){return s.players.filter(active)}
+function target(s,options,forced){
+  if(forced!==undefined){return eligible(s).find(p=>p.id===forced)??null}
+  const id=selectTarget(eligible(s).map(p=>p.id),options.random);return id===null?null:person(s,id)
+}
+function applyThreat(s,amount,options,tasks){
+  const old=s.tactical.threat;s.tactical.threat=clamp(old+amount,0,6);log(s,{kind:'THREAT',from:old,to:s.tactical.threat});
+  if(!s.tactical.firstThreatSpawned&&!s.tactical.initialThreatPending&&old<2&&s.tactical.threat>=2){
+    s.tactical.firstThreatSpawned=true;
+    const p=target(s,options);if(p)tasks.push({kind:'SPAWN_NORMAL',roomId:p.roomId,source:'THREAT_FIRST'})
+  }
+}
+function addItem(s,p,options){
+  if(!s.itemDeck.length){log(s,{kind:'ITEM_EMPTY'});return}
+  const id=s.itemDeck.shift();
+  if(p.items.length<2)p.items.push(id);
+  else{
+    const discard=choose([...p.items,id],options.decisions?.discardItem,'所持枠超過の破棄');
+    if(discard!==id){p.items=p.items.filter(x=>x!==discard);p.items.push(id)}s.discardedItems.push(discard)
+  }
+  log(s,{kind:'ITEM_DRAW',playerId:p.id,id});
+}
+function eventNeedsTarget(c){
+  if(c.type==='ESCAPE_EVENT')return c.effects.some(e=>e.target==='RANDOM_ELIGIBLE'||e.type==='SPAWN_NORMAL_ENEMY');
+  return c.actions.some(a=>['SPAWN_NORMAL','SKILL_CHECK','EVIDENCE','ITEM'].includes(a.kind)||a.kind==='STAT'&&a.target==='TARGET')
+}
+function escapeActions(c){
+  return c.effects.map(e=>{
+    switch(e.type){
+      case 'ADJUST_STAT':return {kind:'STAT',stat:e.stat,amount:e.amount,target:e.target==='ALL_UNESCAPED'?'ALL_UNESCAPED':'TARGET'};
+      case 'CHOOSE_STAT_HEAL':return {kind:'CHOOSE_STAT_HEAL',amount:e.amount};
+      case 'NEXT_MOVE_FREE':return {kind:'NEXT_MOVE_FREE'};
+      case 'NO_EFFECT':return {kind:'NONE'};
+      case 'NEXT_ROUND_AP':return {kind:'NEXT_AP_LOSS',amount:-e.amount};
+      case 'SPAWN_NORMAL_ENEMY':return {kind:'SPAWN_NORMAL'};
+      case 'MOVE_FARTHEST_ROOM':return {kind:'TELEPORT'};
+      case 'NEXT_EMERGENCY_EXIT_THRESHOLD':return {kind:'EXIT_BONUS',amount:e.amount};
+      case 'ADJUST_ESCAPE_DEADLINE':return {kind:'ESCAPE_OFFSET',amount:e.amount};
+      default:throw new RangeError('専用イベント未対応: '+e.type)
+    }
+  })
+}
+function resetRoot(s){s.tactical.extraEventUsed=false}
+function extract(s){if(s.pending?.kind==='EXTERNAL'){const q=s.pending.tasks;s.pending=null;return q}return []}
+function schedule(s,tasks){
+  if(!tasks.length)return;
+  if(s.pending&&s.pending.kind!=='EXTERNAL'){s.tactical.deferred.push(...tasks);return}
+  const q=extract(s);s.pending={kind:'EXTERNAL',tasks:[...q,...tasks]}
+}
+function executeAction(rules,review,catalog,s,task,options,tasks){
+  const a=task.action,p=task.playerId===null?null:s.players.find(p=>p.id===task.playerId),api=apiFor(review,options,tasks);
+  switch(a.kind){
+    case 'STAT':for(const x of (a.target==='ALL_UNESCAPED'?s.players.filter(p=>!p.escaped):p?[p]:[])){if(a.amount<0)api.loss(s,x,a.stat,-a.amount);else heal(x,a.stat,a.amount)}break;
+    case 'SKILL_CHECK':
+      if(p&&active(p)){const result=api.skill(s,p,a.skill);tasks.push(...(result.success?a.success:a.fail).map(action=>({kind:'ACTION',action,playerId:p.id})))}
+      break;
+    case 'SPAWN_NORMAL':if(p&&!p.escaped)tasks.push({kind:'SPAWN_NORMAL',roomId:p.roomId,source:'EVENT'});break;
+    case 'EVIDENCE':if(p&&!p.escaped)tasks.push({kind:'ACQUIRE_EVIDENCE',playerId:p.id,count:1});break;
+    case 'ITEM':if(p&&!p.escaped)addItem(s,p,options);break;
+    case 'BLACKOUT':s.tactical.blackoutUntilRound=Math.max(s.tactical.blackoutUntilRound,s.round+1);break;
+    case 'CLOSE_EXIT':{
+      const candidates=Object.values(s.map.rooms).filter(x=>x.remainingExits>0).map(x=>x.id);
+      if(candidates.length){const id=choose(candidates,options.decisions?.closeExit,'閉じる未探索出口');s.map.rooms[id].remainingExits--;log(s,{kind:'EXIT_CLOSED',roomId:id})}break;
+    }
+    case 'CHOOSE_STAT_HEAL':if(p){const stat=choose(['HP','SAN'],options.decisions?.healStat,'回復能力選択');heal(p,stat,a.amount)}break;
+    case 'NEXT_MOVE_FREE':if(p)p.freeMove++;break;
+    case 'NEXT_AP_LOSS':if(p)p.nextApLoss+=a.amount;break;
+    case 'TELEPORT':if(p){const to=farthestRoom(s.map,p.roomId,options.random);if(to)p.roomId=to;}break;
+    case 'EXIT_BONUS':s.tactical.emergencyExitBonus+=a.amount;break;
+    case 'ESCAPE_OFFSET':s.tactical.escapeOffset+=a.amount;break;
+    case 'NONE':break;
+    default:throw new RangeError('イベント効果未対応: '+a.kind);
+  }
+}
+function evidenceEffect(rules,review,s,task,options,tasks){
+  const e=task.effect,p=person(s,task.playerId),api=apiFor(review,options,tasks);
+  switch(e.type){
+    case 'ADJUST_STAT':if(e.amount<0)api.loss(s,p,e.stat,-e.amount);else heal(p,e.stat,e.amount);break;
+    case 'ADJUST_PREPARATION':s.tactical.preparation=clamp(s.tactical.preparation+e.amount,0,3);break;
+    case 'ADJUST_THREAT':applyThreat(s,e.amount,options,tasks);break;
+    case 'GRANT_SUPPORT':s.tactical.support[e.support]+=e.count;break;
+    case 'QUEUE_EVENT':{
+      const r=evidenceExtraEvent({phase:s.tactical.phase,alreadyUsed:s.tactical.extraEventUsed});s.tactical.extraEventUsed=r.alreadyUsed;
+      if(r.type==='QUEUE_EVENT')tasks.push({kind:'DRAW_EVENT',source:'EVIDENCE_CHAIN'});else applyThreat(s,r.amount,options,tasks);
+      break;
+    }
+    default:throw new RangeError('証拠効果未対応: '+e.type)
+  }
+}
+function scenarioEffect(rules,review,catalog,s,task,options,children){
+  const e=task.effect,sc=s.tactical.scenario,api=apiFor(review,options,children);
+  switch(e.type){
+    case 'NO_EFFECT':break;
+    case 'ADJUST_PREPARATION':s.tactical.preparation=clamp(s.tactical.preparation+e.amount,0,3);break;
+    case 'ADJUST_THREAT':applyThreat(s,e.amount,options,children);break;
+    case 'ADJUST_STAT':{
+      const p=target(s,options);if(p){if(e.amount<0)api.loss(s,p,e.stat,-e.amount);else heal(p,e.stat,e.amount)}break;
+    }
+    case 'GRANT_FINAL_NEGOTIATION':sc.finalNegotiation++;break;
+    case 'SCENARIO_ROUND_THREAT':applyThreat(s,e.amount,options,children);break;
+    case 'SCENARIO_CLOSE_EXIT':children.push({kind:'ACTION',action:{kind:'CLOSE_EXIT'},playerId:null});break;
+    case 'SCENARIO_ROUND_CHECK':for(const p of eligible(s))children.push({kind:'SCENARIO_CHECK',effect:e,playerId:p.id});break;
+    default:throw new RangeError('シナリオ効果未対応: '+e.type)
+  }
+  log(s,{kind:'SCENARIO_EFFECT',cardId:task.cardId,effect:e.type})
+}
+function resolveTasks(rules,review,catalog,s,options){
+  let queue=extract(s);let count=0;
+  while(queue.length){
+    req(++count<=512,'誘発処理上限（異常・検証対象）');
+    const task=queue.shift(),children=[];
+    switch(task.kind){
+      case 'SPAWN_NORMAL':{
+        let room=task.roomId;if(room===undefined)room=target(s,options)?.roomId;
+        if(room!==undefined)log(s,{kind:'SPAWN_NORMAL',...spawnEnemy(rules,review,catalog,s,'NORMAL',room,options.random)});break;
+      }
+      case 'SPAWN_BOSS':
+        if(s.tactical.scenario&&s.tactical.bossId===null)s.tactical.bossId=scenarioBoss(catalog,s.tactical.scenario,options.random);
+        if(s.tactical.bossId===null){s.pending={kind:'EXTERNAL',tasks:[task,...queue]};return s}
+        log(s,{kind:'SPAWN_BOSS',...spawnEnemy(rules,review,catalog,s,'BOSS',task.roomId,options.random,s.tactical.bossId)});break;
+      case 'DRAW_EVENT':{
+        const phase=task.phase??s.tactical.phase,roll=rand(options,1,100),category=classifyEvent(rules,phase,s.tactical.level,roll).category,pile=s.tactical.eventPiles[phase][category];
+        const id=draw(pile,options.random);
+        if(id===null){log(s,{kind:'EVENT_EMPTY',phase,category,source:task.source});break}
+        const c=card(catalog,id),p=eventNeedsTarget(c)?target(s,options,task.forcedTargetId):null;
+        log(s,{kind:'EVENT_DRAW',phase,category,id,roll,targetId:p?.id??null,source:task.source});
+        for(const action of (c.type==='ESCAPE_EVENT'?escapeActions(c):c.actions))children.push({kind:'ACTION',action,playerId:p?.id??null});
+        children.push({kind:'DISCARD_EVENT',phase,category,id});break;
+      }
+      case 'DISCARD_EVENT':s.tactical.eventPiles[task.phase][task.category].discard.push(task.id);break;
+      case 'ACTION':executeAction(rules,review,catalog,s,task,options,children);break;
+      case 'DRAW_MADNESS':{
+        const p=person(s,task.playerId),id=draw(s.tactical.madness,options.random);
+        if(id===null){log(s,{kind:'MADNESS_EMPTY',playerId:p.id});break}
+        log(s,{kind:'MADNESS_DRAW',playerId:p.id,id,threshold:task.threshold});
+        if(id==='F05'){s.tactical.madness.discard.push(id);children.push({kind:'ACQUIRE_EVIDENCE',playerId:p.id,count:1})}
+        else p.heldMadness.push(id); // F06 consumed at next round; F01-04 held until corresponding trigger.
+        break;
+      }
+      case 'ACQUIRE_EVIDENCE':{
+        const p=person(s,task.playerId),before=s.tactical.evidenceOwned.length,id=draw(s.tactical.evidence,options.random,false);
+        if(id===null){log(s,{kind:'EVIDENCE_EMPTY'});break}
+        s.tactical.evidenceOwned.push(id);log(s,{kind:'EVIDENCE_DRAW',id,playerId:p.id});
+        const marks=evidenceMilestones(review,s.startingPlayers,before,before+1);
+        if(s.tactical.scenario){
+          if(marks.length)children.push({kind:'SCENARIO_REVEAL',milestones:marks})
+        }else {
+          for(const mark of marks.filter(m=>m==='HINT1'||m==='HINT2'))if(!s.tactical.milestones.includes(mark))s.tactical.milestones.push(mark);
+          const reveal=marks.filter(m=>!['HINT1','HINT2'].includes(m));
+          if(reveal.length)children.push({kind:'SCENARIO_REVEAL',milestones:reveal});
+        }
+        for(const effect of card(catalog,id).effects)children.push({kind:'EVIDENCE_EFFECT',effect,playerId:p.id});
+        break;
+      }
+      case 'EVIDENCE_EFFECT':evidenceEffect(rules,review,s,task,options,children);break;
+      case 'SCENARIO_REVEAL':{
+        if(!s.tactical.scenario){s.pending={kind:'EXTERNAL',tasks:[task,...queue]};log(s,{kind:'SCENARIO_INTEGRATION_REQUIRED',milestones:task.milestones});return s}
+        const r=revealScenario(rules,catalog,s,task.milestones);
+        for(const mark of task.milestones)if(!s.tactical.milestones.includes(mark))s.tactical.milestones.push(mark);
+        log(s,{kind:'SCENARIO_REVEAL',revealed:r.revealed,hints:r.hintCards,oldLevel:r.oldLevel,newLevel:r.newLevel});
+        children.push(...r.effects.map(e=>({kind:'SCENARIO_EFFECT',...e})));
+        if(r.objectiveNewlyRevealed&&!s.tactical.scenario.revealRewardApplied){
+          s.tactical.scenario.revealRewardApplied=true;
+          children.push({kind:'REVEAL_REWARD',early:s.round<=s.tactical.scenario.revealTarget})
+        }
+        break;
+      }
+      case 'SCENARIO_EFFECT':scenarioEffect(rules,review,catalog,s,task,options,children);break;
+      case 'SCENARIO_CHECK':{
+        const p=person(s,task.playerId),e=task.effect,api=apiFor(review,options,children);
+        if(active(p)&&!api.skill(s,p,e.skill).success)api.loss(s,p,e.stat,-e.amount);
+        break;
+      }
+      case 'REVEAL_REWARD':
+        if(task.early)s.tactical.preparation=clamp(s.tactical.preparation+1,0,3);
+        else applyThreat(s,1,options,children);
+        log(s,{kind:'REVEAL_REWARD',early:task.early});break;
+      case 'ADJUST_THREAT':applyThreat(s,task.amount,options,children);break;
+      case 'ABSOLUTE_ESCAPE_DEADLINE':s.tactical.absoluteEscapeDeadline=s.tactical.absoluteEscapeDeadline===null?task.deadline:Math.min(s.tactical.absoluteEscapeDeadline,task.deadline);break;
+      default:throw new RangeError('未解決タスク: '+task.kind)
+    }
+    queue=[...children,...queue];
+  }
+  return s
+}
+function resolveTacticalPending(rules,review,catalog,state,options={}){
+  req(state.tactical&&state.pending?.kind==='EXTERNAL','外部効果の待ちなし');
+  return resolveTasks(rules,review,catalog,structuredClone(state),options)
+}
+function beginTacticalRound(rules,state,{dice,allocatedIds}){
+  req(state.tactical&&['READY','ROUND_EVENT_DONE'].includes(state.tactical.stage)&&state.pending===null,'ラウンド開始不可');
+  req(state.players.some(active),'行動可能者なし（終了判定は別工程）');
+  const s=beginExplorationRound(rules,state,{level:state.tactical.level,threat:state.tactical.threat,dice,allocatedIds});
+  for(const p of s.players){
+    p.defenseShield=0;
+    const freeze=consumeMadness(s,p,'F06')?1:0;
+    p.ap=Math.max(0,p.ap-p.nextApLoss-freeze);p.nextApLoss=0;
+  }
+  s.tactical.stage='INVESTIGATORS';return s
+}
+const combatKinds=['ATTACK','SUPPRESS','WEAKNESS','NEGOTIATE','MEDICINE','DEFEND','USE_LANTERN'];
+function applyTacticalCommand(rules,review,catalog,state,command,options={}){
+  req(state.tactical?.stage==='INVESTIGATORS','探索者フェーズ外');let s=structuredClone(state);
+  req(s.pending?.kind!=='EXTERNAL','外部効果解決待ち');
+  const p=person(s,command.playerId),tasks=[],api=apiFor(review,options,tasks);
+  if(!s.pending)resetRoot(s);
+  if(command.kind==='WORK_OBJECTIVE'){
+    req(command.rolls===undefined&&command.stealthRolls===undefined,'判定は乱数ポートで決定');
+    const sc=s.tactical.scenario;req(sc&&!s.pending&&active(p)&&p.ap>=1&&p.roomId==='R11'&&s.tactical.phase==='NORMAL'&&sc.objective.achievedRound===null,'目的作業不可');
+    req(s.round<=deadlineProjection(rules,{...sc.normalDeadlineState,elapsed:Math.max(0,s.round-1)}).deadline,'目的期限超過');
+    const c=scenarioObjective(catalog,sc);req(c.skills.includes(command.skill),'目的の指定技能');
+    const boss=s.tactical.combat.enemies.find(e=>e.kind==='BOSS');
+    req(boss,'強敵未処理');
+    const advantage=s.tactical.support.DECIPHERING_ASSIST>0;
+    if(advantage)s.tactical.support.DECIPHERING_ASSIST--;
+    const plan=skillPlan(s,p,command.skill,{advantage,disadvantage:living(boss)&&!boss.suppressed&&boss.roomId===p.roomId}),{result}=skillRoll(s,p,command.skill,options,plan);
+    p.ap--;if(plan.afterSan)statLoss(review,s,p,'SAN',plan.afterSan,options,tasks);
+    if(result.success){
+      sc.objective.progress+=result.progress;
+      if(!sc.objective.contributors.includes(p.id))sc.objective.contributors.push(p.id);
+    }else if(result.result==='FUMBLE')tasks.push({kind:'DRAW_EVENT',source:'OBJECTIVE_FUMBLE',forcedTargetId:p.id});
+    const criteria=objectiveCriteria({players:s.players,contributorIds:sc.objective.contributors,progress:sc.objective.progress,requiredProgress:sc.objective.requiredProgress});
+    log(s,{kind:'OBJECTIVE_WORK',playerId:p.id,result,progress:sc.objective.progress,criteria});
+    if(result.success&&criteria.criteriaMet){
+      sc.objective.achievedRound=s.round;s.tactical.phase='ESCAPE';
+      tasks.push(...markBossObjective(rules,catalog,s,boss.id));log(s,{kind:'OBJECTIVE_ACHIEVED',round:s.round})
+    }
+  }else if(command.kind==='AID'){
+    req(!s.pending&&active(p)&&p.ap>=1,'援護不可');const recipient=person(s,command.targetId);
+    req(recipient.id!==p.id&&active(recipient)&&recipient.roomId===p.roomId,'援護対象は同室の行動可能な仲間');
+    p.ap--;recipient.aided=true;log(s,{kind:'AID',playerId:p.id,targetId:recipient.id});
+  }else if(combatKinds.includes(command.kind)){
+    req(!s.pending,'未解決効果あり');const result=combatAction(rules,catalog,s,command,api);log(s,result);
+  }else{
+    req(command.rolls===undefined&&command.stealthRolls===undefined,'判定は乱数ポートで決定');
+    const cmd={...command},enemyRoomIds=s.tactical.combat.enemies.filter(living).map(e=>e.roomId),ctx={enemyRoomIds,random:options.random,evidenceCount:s.tactical.evidenceOwned.length};
+    if(!s.pending){
+      if(s.tactical.scenario&&cmd.kind==='PLACE_FINAL')req(s.tactical.scenario.revealed.includes('OBJECTIVE')&&s.tactical.phase==='NORMAL','未公開または目的終了');
+      let name=null,departure=false,extra={};
+      if(['MOVE','EXPLORE','PLACE_FINAL'].includes(cmd.kind)&&enemyRoomIds.includes(p.roomId)){name='隠密';departure=true}
+      else if(cmd.kind==='INVESTIGATE'||cmd.kind==='SUPPLY'&&card(catalog,p.roomId).action.skills?.length){name=cmd.skill;if(cmd.kind==='SUPPLY'&&p.items.includes('P05'))extra.advantage=true}
+      if(name){
+        const plan=skillPlan(s,p,name,extra),r=skillRoll(s,p,name,options,plan);
+        if(departure){cmd.stealthRolls=r.rolls;ctx.stealthModifiers=plan}else{cmd.rolls=r.rolls;ctx.skillModifiers=plan}
+        ctx.afterCheckSan=plan.afterSan
+      }
+      if(cmd.kind==='MOVE'&&p.freeMove>0){ctx.freeMove=true;p.freeMove--}
+      else if(cmd.kind==='MOVE'&&cmd.useRouteSupport===true){req(s.tactical.support.KNOWN_ROUTE>0,'経路把握支援なし');ctx.freeMove=true;s.tactical.support.KNOWN_ROUTE--}
+    }
+    s=applyExplorationCommand(rules,review,catalog,s,cmd,ctx);
+    const q=person(s,command.playerId);
+    if(ctx.afterCheckSan)statLoss(review,s,q,'SAN',ctx.afterCheckSan,options,tasks);
+    if(['EXPLORE','PLACE_FINAL'].includes(cmd.kind)&&consumeMadness(s,q,'F02'))statLoss(review,s,q,'SAN',1,options,tasks);
+    if(cmd.kind==='EXPLORE'&&s.tactical.initialThreatPending&&!s.tactical.firstThreatSpawned){s.tactical.initialThreatPending=false;s.tactical.firstThreatSpawned=true;tasks.push({kind:'SPAWN_NORMAL',roomId:q.roomId,source:'INITIAL_THREAT'})}
+  }
+  if(!s.pending||s.pending.kind==='EXTERNAL'){tasks.unshift(...s.tactical.deferred.splice(0));}
+  schedule(s,tasks);
+  return s.pending?.kind==='EXTERNAL'?resolveTasks(rules,review,catalog,s,options):s;
+}
+function startTacticalEnemyPhase(state){
+  req(state.tactical?.stage==='INVESTIGATORS'&&state.pending===null,'敵フェーズ開始不可');const s=structuredClone(state);
+  s.tactical.stage='ENEMIES';s.tactical.enemyQueue=enemyPhaseOrder(s);if(!s.tactical.enemyQueue.length)s.tactical.stage='ROUND_EVENT';return s
+}
+// Resolve one enemy and its induced effects before the next enemy.
+function stepTacticalEnemy(rules,review,catalog,state,options={}){
+  req(state.tactical?.stage==='ENEMIES'&&state.pending===null,'敵フェーズ/効果処理待ち');const s=structuredClone(state);
+  resetRoot(s);let id;
+  while(s.tactical.enemyQueue.length){id=s.tactical.enemyQueue.shift();if(s.tactical.combat.enemies.some(e=>e.id===id&&living(e)))break;id=null}
+  if(id){const tasks=[],api=apiFor(review,options,tasks);log(s,enemyTurn(rules,catalog,s,id,api));schedule(s,tasks);if(s.pending?.kind==='EXTERNAL')resolveTasks(rules,review,catalog,s,options)}
+  if(!s.tactical.enemyQueue.length&&!s.pending)s.tactical.stage='ROUND_EVENT';
+  return s;
+}
+function tacticalRoundEvent(rules,review,catalog,state,options={}){
+  req(state.tactical?.stage==='ROUND_EVENT'&&state.pending===null,'ラウンドイベント未到達または処理済み');
+  const s=structuredClone(state);resetRoot(s);s.tactical.stage='ROUND_EVENT_DONE';
+  if(s.players.every(p=>p.escaped)){log(s,{kind:'ALL_ESCAPED_NO_EVENT'});return s}
+  const tasks=[];if(s.tactical.phase==='NORMAL'&&[3,6,9].includes(s.round))tasks.push({kind:'ADJUST_THREAT',amount:1});
+  if(s.tactical.phase==='NORMAL'&&s.tactical.scenario){
+    for(const effect of scenarioSituation(catalog,s.tactical.scenario).filter(e=>e.timing==='ON_ROUND_END'&&e.rounds.includes(s.round))){
+      tasks.push({kind:'SCENARIO_EFFECT',cardId:s.tactical.scenario.cards.SITUATION,effect})
+    }
+  }
+  tasks.push({kind:'DRAW_EVENT',source:'ROUND_END'});schedule(s,tasks);return resolveTasks(rules,review,catalog,s,options)
+}
+// Trial entry from an authoritative objective-achieved signal. Full objective/escape logic is not supplied.
+function tacticalBossObjective(rules,review,catalog,state,enemyId,options={}){
+  req(state.tactical?.stage==='INVESTIGATORS'&&!state.tactical.scenario&&state.pending===null,'試作用目的効果処理不可');
+  const s=structuredClone(state);resetRoot(s);schedule(s,markBossObjective(rules,catalog,s,enemyId));
+  return s.pending?resolveTasks(rules,review,catalog,s,options):s
+}
+function tacticalPublicProjection(rules,catalog,s){
+  const {pending,...publicState}=explorationPublicProjection(s);
+  return {...publicState,...(s.tactical.scenario?{scenario:scenarioPublicProjection(rules,catalog,s)}:{}),pending:pending?.kind==='EXTERNAL'?{kind:'EXTERNAL',waitingFor:pending.tasks[0]?.kind}:pending,stage:s.tactical.stage,phase:s.tactical.phase,level:s.tactical.level,threat:s.tactical.threat,evidenceCount:s.tactical.evidenceOwned.length,evidenceOwned:[...s.tactical.evidenceOwned],milestones:[...s.tactical.milestones],enemies:s.tactical.combat.enemies.map(e=>({id:e.id,cardId:e.cardId,roomId:e.roomId,health:enemyProfile(rules,catalog,s.tactical.level,s.tactical.threat,e).hp,maxHp:enemyProfile(rules,catalog,s.tactical.level,s.tactical.threat,e).maxHp,retreated:e.retreated,defeated:e.defeated,suppressed:e.suppressed}))}
+}
+
+return {createTacticalState,createScenarioTacticalState,resolveTacticalPending,beginTacticalRound,applyTacticalCommand,startTacticalEnemyPhase,stepTacticalEnemy,tacticalRoundEvent,tacticalBossObjective,tacticalPublicProjection};})();
+modules["packages/domain/incident-lifecycle.mjs"]=(()=>{const {deadlineProjection}=modules["packages/domain/difficulty.mjs"];
+const {active,finalizedOutcome}=modules["packages/domain/outcome.mjs"];
+const {int,requireThat:req}=modules["packages/domain/invariants.mjs"];
+
+// Called at a fully resolved round boundary, never while effects are pending.
+function advanceIncident(rules,state,{round,level,normalDeadline,objectiveAchieved,objectiveAccepted=false,players,evidenceCount,partialEvidenceRequired,mode,escapeOffset=0,absoluteDeadline=null}) {
+  if(state.result)return structuredClone(state);
+  int(round,1,Number.MAX_SAFE_INTEGER,'経過ラウンド');
+  int(normalDeadline,0,Number.MAX_SAFE_INTEGER,'目的期限');
+  req(typeof objectiveAchieved==='boolean','目的達成状態');
+  req(round>(state.lastRound??0),'終了境界の重複');
+  const next={...structuredClone(state),lastRound:round};
+  if(!next.escape){
+    if(objectiveAchieved&&(objectiveAccepted||round<=normalDeadline))next.escape={start:round,level,objectiveAchievedInTime:true};
+    else if(round>=normalDeadline)next.escape={start:round,level,objectiveAchievedInTime:false};
+  }
+  const deadline=next.escape?deadlineProjection(rules,{level,phase:'ESCAPE',elapsed:round,escapeStart:next.escape.start,escapeStartLevel:next.escape.level,offset:escapeOffset,absoluteDeadline}).deadline:null;
+  next.escapeDeadline=deadline;
+  const finalized=!players.some(active)||(deadline!==null&&round>=deadline);
+  next.result=finalizedOutcome({players,objectiveAchievedInTime:next.escape?.objectiveAchievedInTime??false,finalized,evidenceCount,partialEvidenceRequired,mode});
+  return next;
+}
+
+return {advanceIncident};})();
+modules["packages/application/incident-round.mjs"]=(()=>{const {advanceIncident}=modules["packages/domain/incident-lifecycle.mjs"];
+const {deadlineProjection}=modules["packages/domain/difficulty.mjs"];
+const {playerBalance}=modules["packages/domain/player-balance.mjs"];
+const {requireThat:req}=modules["packages/domain/invariants.mjs"];
+const {beginTacticalRound,tacticalRoundEvent,resolveTacticalPending}=modules["packages/domain/tactical.mjs"];
+
+// Scenario runner boundary: never finalize before all queued effects resolve.
+function settleIncidentRound(rules,review,state,{mode='SINGLE'}={}) {
+  const t=state.tactical,sc=t?.scenario;
+  req(sc&&t.stage==='ROUND_EVENT_DONE'&&!state.pending,'事件ラウンド未解決');
+  if(t.incident?.lastRound===state.round)return structuredClone(state);
+  const s=structuredClone(state),u=s.tactical;
+  u.incident=advanceIncident(rules,u.incident??{}, {
+    round:s.round,level:u.level,
+    normalDeadline:deadlineProjection(rules,{...sc.normalDeadlineState,elapsed:s.round}).deadline,
+    objectiveAchieved:sc.objective.achievedRound!==null,
+    objectiveAccepted:sc.objective.achievedRound===s.round,
+    players:s.players,evidenceCount:u.evidenceOwned.length,
+    partialEvidenceRequired:playerBalance(review,s.startingPlayers).partialEvidence,
+    mode,escapeOffset:u.escapeOffset,absoluteDeadline:u.absoluteEscapeDeadline
+  });
+  if(u.incident.escape)u.phase='ESCAPE';
+  if(u.incident.result)u.stage='FINISHED';
+  return s;
+}
+function runIncidentRoundEvent(rules,review,catalog,state,options={}) {
+  const s=tacticalRoundEvent(rules,review,catalog,state,options);
+  return s.pending?s:settleIncidentRound(rules,review,s,options);
+}
+function resumeIncidentEffects(rules,review,catalog,state,options={}) {
+  const s=resolveTacticalPending(rules,review,catalog,state,options);
+  return !s.pending&&s.tactical.stage==='ROUND_EVENT_DONE'?settleIncidentRound(rules,review,s,options):s;
+}
+function beginIncidentRound(rules,state,input) {
+  req(!state.tactical.incident?.result,'事件終了済み');
+  req(state.tactical.stage!=='ROUND_EVENT_DONE'||state.tactical.incident?.lastRound===state.round,'終了境界未処理');
+  return beginTacticalRound(rules,state,input);
+}
+
+return {settleIncidentRound,runIncidentRoundEvent,resumeIncidentEffects,beginIncidentRound};})();
+modules["packages/domain/emergency-exit.mjs"]=(()=>{// Emergency exit rule from TU-REQ-001, p.11.
+function emergencyExitTarget(round, threat, modifier=0) {
+  if (![round,threat,modifier].every(Number.isSafeInteger) || round<0 || threat<0) throw new RangeError('Invalid escape parameters');
+  return Math.max(1,Math.min(20,round+threat+modifier));
+}
+function emergencyExitCheck({round,threat,modifier=0,roll,unlocked}) {
+  if(typeof unlocked!=='boolean'||!Number.isInteger(roll)||roll<1||roll>20) throw new RangeError('Invalid escape check');
+  const target=emergencyExitTarget(round,threat,modifier);
+  return {target,success:unlocked&&roll>=target};
+}
+
+return {emergencyExitTarget,emergencyExitCheck};})();
+modules["packages/application/incident-escape.mjs"]=(()=>{const {active}=modules["packages/domain/outcome.mjs"];
+const {living}=modules["packages/domain/combat.mjs"];
+const {emergencyExitCheck}=modules["packages/domain/emergency-exit.mjs"];
+const {requireThat:req}=modules["packages/domain/invariants.mjs"];
+const {applyTacticalCommand}=modules["packages/domain/tactical.mjs"];
+const {settleIncidentRound}=modules["packages/application/incident-round.mjs"];
+
+// Provisional exit location: final room. Keep the location policy explicit.
+function emergencyExitAvailable(state,playerId){
+  const t=state.tactical,p=state.players.find(x=>x.id===playerId),achieved=t?.scenario?.objective?.achievedRound;
+  const boss=t?.combat?.enemies.find(e=>e.kind==='BOSS');
+  return Boolean(t?.stage==='INVESTIGATORS'&&!state.pending&&!t.incident?.result&&p&&active(p)&&p.ap>=1&&p.roomId==='R11'&&Number.isInteger(achieved)&&boss&&(!living(boss)||state.round>achieved));
+}
+function applyIncidentCommand(rules,review,catalog,state,command,options={}){
+  req(!state.tactical.incident?.result,'事件終了済み');
+  let s;
+  if(command.kind==='EMERGENCY_EXIT'){
+    req(emergencyExitAvailable(state,command.playerId),'非常出口利用不可');
+    req(command.roll===undefined&&command.rolls===undefined,'判定は乱数ポートで決定');
+    req(typeof options.random?.uniformInt==='function','乱数ポート');
+    s=structuredClone(state);
+    const t=s.tactical,p=s.players.find(x=>x.id===command.playerId);
+    const roll=options.random.uniformInt(1,20),result=emergencyExitCheck({round:s.round,threat:t.threat,modifier:t.emergencyExitBonus,roll,unlocked:true});
+    p.ap--;t.emergencyExitBonus=0;
+    if(result.success){p.escaped=true;p.ap=0;}
+    t.log.push({kind:'EMERGENCY_EXIT',playerId:p.id,roll,...result});
+  }else s=applyTacticalCommand(rules,review,catalog,state,command,options);
+  if(!s.pending&&!s.players.some(active)){
+    s.tactical.stage='ROUND_EVENT_DONE';
+    return settleIncidentRound(rules,review,s,options);
+  }
+  return s;
+}
+
+return {emergencyExitAvailable,applyIncidentCommand};})();
+modules["packages/application/playtest.mjs"]=(()=>{const {seededRandom}=modules["packages/application/simulation-input.mjs"];
+const {shuffleIds,roomDeckIds}=modules["packages/domain/room-map.mjs"];
+const {createExplorationState,itemIds}=modules["packages/domain/exploration.mjs"];
+const {createScenarioTacticalState,tacticalPublicProjection,startTacticalEnemyPhase,stepTacticalEnemy}=modules["packages/domain/tactical.mjs"];
+const {beginIncidentRound,runIncidentRoundEvent,resumeIncidentEffects}=modules["packages/application/incident-round.mjs"];
+const {applyIncidentCommand,emergencyExitAvailable}=modules["packages/application/incident-escape.mjs"];
+const {apPlan,apRoll}=modules["packages/domain/action-points.mjs"];
+const {active}=modules["packages/domain/outcome.mjs"];
+function createPlaytest(rules,review,catalog,{seed,playerCount=2,baseDifficulty=3}){
+ if(![2,3,4].includes(playerCount)||![1,2,3,4,5].includes(baseDifficulty))throw Error('人数または難易度が不正');
+ const rolls=[],random0=seededRandom(seed),random={uniformInt(a,b){const value=random0.uniformInt(a,b);rolls.push({a,b,value});return value}},shuffle=ids=>shuffleIds(ids,random);
+ const options={random,decisions:{shadowSan:()=>false,discardItem:ids=>ids.at(-1),closeExit:ids=>ids[0],healStat:()=> 'SAN',useSanWard:()=>true}};
+ const roles=shuffle(catalog.cards.filter(c=>c.type==='INVESTIGATOR').map(c=>c.id)),items=shuffle(itemIds(catalog));
+ let s=createScenarioTacticalState(rules,review,catalog,createExplorationState(catalog,{roster:roles.slice(0,playerCount).map((definitionId,i)=>({id:'p'+i,definitionId,itemIds:items.slice(i*2,i*2+2)})),roomOrder:shuffle(roomDeckIds(catalog)),itemOrder:items.slice(playerCount*2)}),{baseLevel:baseDifficulty,...options});
+ const actions=[];let allocation=null;
+ const view=()=>({...tacticalPublicProjection(rules,catalog,s),result:s.tactical.incident?.result??null,allocation,exitIds:s.players.filter(p=>emergencyExitAvailable(s,p.id)).map(p=>p.id),log:s.tactical.log.slice(-40)});
+ function advance(){for(let i=0;i<100;i++){
+  if(s.tactical.incident?.result)return;
+  if(s.pending?.kind==='EXTERNAL'){s=resumeIncidentEffects(rules,review,catalog,s,options);continue;}
+  if(['READY','ROUND_EVENT_DONE'].includes(s.tactical.stage)){
+   if(!allocation){const input={playerCount,eligibleIds:s.players.filter(active).map(p=>p.id),level:s.tactical.level,threat:s.tactical.threat};const dice={d6:Array.from({length:apPlan(rules,input).d6Count},()=>random.uniformInt(1,6)),d20:random.uniformInt(1,20)};allocation={dice,...apRoll(rules,input,dice)};}return;
+  }
+  if(s.tactical.stage==='INVESTIGATORS')return;
+  if(s.tactical.stage==='ENEMIES')s=stepTacticalEnemy(rules,review,catalog,s,options);
+  else if(s.tactical.stage==='ROUND_EVENT')s=runIncidentRoundEvent(rules,review,catalog,s,options);
+  else throw Error('unknown stage');
+ }throw Error('phase limit');}
+ advance();
+ return {view,act(cmd){if(s.tactical.incident?.result)throw Error('終了済み');if(allocation){if(cmd.kind!=='ALLOCATE')throw Error('AP配分が必要');s=beginIncidentRound(rules,s,{dice:allocation.dice,allocatedIds:cmd.ids});allocation=null;}else if(cmd.kind==='END_ROUND'){if(s.pending)throw Error('未解決効果あり');s=startTacticalEnemyPhase(s);}else{s=applyIncidentCommand(rules,review,catalog,s,cmd,options);}actions.push(structuredClone(cmd));advance();return view();},exportLog(){return {version:'0.1.6-alpha',seed,playerCount,baseDifficulty,actions:structuredClone(actions),rolls:structuredClone(rolls),history:s.history,events:s.tactical.log,result:s.tactical.incident?.result??null};}};
+}
+
+return {createPlaytest};})();
+const [rules,review,raw]=[{"schemaVersion":1,"ruleVersion":"0.18-draft","status":"REVIEW","ruleRefs":["TU-AP-001","TU-SCN-001","TU-EVT-001","TU-REQ-001"],"players":{"min":2,"max":4},"threat":{"min":0,"max":6},"preparation":{"min":0,"max":3},"difficulty":[{"level":1,"name":"異変","deadline":14,"revealTarget":7,"initialThreat":0,"bossHpBonus":0,"disadvantageThreat":null,"disadvantageD6":1,"completeVictoryTarget":65},{"level":2,"name":"低危険","deadline":13,"revealTarget":7,"initialThreat":0,"bossHpBonus":0,"disadvantageThreat":6,"disadvantageD6":2,"completeVictoryTarget":40},{"level":3,"name":"通常","deadline":12,"revealTarget":6,"initialThreat":1,"bossHpBonus":0,"disadvantageThreat":5,"disadvantageD6":2,"completeVictoryTarget":20},{"level":4,"name":"高危険","deadline":10,"revealTarget":5,"initialThreat":1,"bossHpBonus":1,"disadvantageThreat":3,"disadvantageD6":2,"completeVictoryTarget":10},{"level":5,"name":"絶望","deadline":9,"revealTarget":5,"initialThreat":2,"bossHpBonus":2,"disadvantageThreat":0,"disadvantageD6":2,"completeVictoryTarget":5},{"level":6,"name":"深淵","deadline":8,"revealTarget":4,"initialThreat":3,"bossHpBonus":3,"disadvantageThreat":0,"disadvantageD6":3,"completeVictoryTarget":null},{"level":7,"name":"終焉","deadline":7,"revealTarget":4,"initialThreat":4,"bossHpBonus":4,"disadvantageThreat":0,"disadvantageD6":4,"completeVictoryTarget":null}],"upperDifficulty":{"from":8,"deadlineFloor":6,"deadlineIntercept":14,"revealFloor":3,"revealIntercept":5,"revealLevelOffset":4,"threatLevelOffset":3,"bossLevelOffset":3,"disadvantageD6Offset":3},"normalEnemyHpBonus":{"levelOffset":3,"divisor":2},"ap":{"basic":1,"personalMax":2,"twoPlayerFixedPool":2,"maxD6Pool":3,"twoPlayerDisadvantageCap":2,"d6Pool":[1,1,2,2,3,3],"d20Delta":[-2,-1,-1,-1,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,2]},"event":{"categories":["FORTUNE","CALM","ANOMALY","CRISIS","CALAMITY"],"categoryLabels":["幸運","平穏","異変","危機","災厄"],"normal":[[30,40,20,10,0],[20,35,25,15,5],[15,25,30,20,10],[10,20,30,25,15],[5,15,30,30,20]],"escape":[[35,40,20,5,0],[25,35,25,10,5],[15,25,30,20,10],[10,20,30,25,15],[5,15,25,30,25]],"upperTransfer":5,"calmFloor":5,"anomalyFloor":10},"escapeGrace":2,"provisionalNotes":["全勝率は目標値で未検証","上位難易度・通常敵補正・退避猶予中の補正は検証用","人数別敵HP・目的進捗・期限基準の追加補正は未定","カード例外とイベントの全効果は未実装"]},{"schemaVersion":1,"status":"REVIEW","version":"0.19-review-balance","partialVictoryNote":"部分勝利の証拠数のみ。生還・ゲーム終了条件は別途決定。","profiles":[{"players":2,"hint1":1,"hint2":2,"reveal":3,"objectiveProgress":3,"partialEvidence":2,"normalEnemyCap":2,"normalEnemyHpBonus":0,"bossHpBonus":0},{"players":3,"hint1":1,"hint2":3,"reveal":4,"objectiveProgress":4,"partialEvidence":3,"normalEnemyCap":3,"normalEnemyHpBonus":1,"bossHpBonus":2},{"players":4,"hint1":1,"hint2":4,"reveal":5,"objectiveProgress":5,"partialEvidence":4,"normalEnemyCap":4,"normalEnemyHpBonus":1,"bossHpBonus":4}],"madness":{"first":{"numerator":3,"denominator":4},"second":{"numerator":3,"denominator":8},"rounding":"FLOOR","minimum":1},"preserved":["AP","難易度別期限","解明目標","退避猶予","共有準備上限","毎ラウンドイベント1枚","全員貢献","開始人数固定"],"unverified":["全ゲーム勝率","追加部屋/装備","役割能力の実行","人数別狂気・秘密デッキ容量","部分勝利終了条件"]},[{"schemaVersion":1,"contentVersion":"0.17-draft","status":"REVIEW","ruleRefs":["TU-EVD-001","TU-CNT-001"],"deck":{"type":"EVIDENCE","draw":"UNIFORM_WITHOUT_REPLACEMENT","cardsPerDefinition":1,"visibility":"ON_ACQUIRE","countPerAcquisition":1},"cards":[{"id":"Q01","title":"破れた手記","category":"BENEFIT","flavorText":"事件を追う人物の最後の推論","artworkId":"evidence-q01","artworkStatus":"NOT_CREATED","onAcquireEffects":[{"type":"ADJUST_PREPARATION","target":"TEAM","amount":1}]},{"id":"Q02","title":"異常な検体","category":"HAZARD","flavorText":"密閉容器の中で脈動する組織","artworkId":"evidence-q02","artworkStatus":"NOT_CREATED","onAcquireEffects":[{"type":"ADJUST_STAT","target":"ACQUIRER","stat":"SAN","amount":-1}]},{"id":"Q03","title":"暗号化された書簡","category":"BENEFIT","flavorText":"書簡から読み取れる手順","artworkId":"evidence-q03","artworkStatus":"NOT_CREATED","onAcquireEffects":[{"type":"GRANT_SUPPORT","target":"TEAM","support":"DECIPHERING_ASSIST","count":1}]},{"id":"Q04","title":"古い写真","category":"COST","flavorText":"存在してはならない人物を写した写真から追跡経路を知る","artworkId":"evidence-q04","artworkStatus":"NOT_CREATED","onAcquireEffects":[{"type":"ADJUST_STAT","target":"ACQUIRER","stat":"SAN","amount":-1},{"type":"ADJUST_THREAT","target":"GAME","amount":-1}]},{"id":"Q05","title":"意味不明の記号","category":"HAZARD","flavorText":"見るだけで知覚を乱す記号","artworkId":"evidence-q05","artworkStatus":"NOT_CREATED","onAcquireEffects":[{"type":"ADJUST_STAT","target":"ACQUIRER","stat":"SAN","amount":-2}]},{"id":"Q06","title":"施設の図面","category":"BENEFIT","flavorText":"実在しない区画を含む見取図","artworkId":"evidence-q06","artworkStatus":"NOT_CREATED","onAcquireEffects":[{"type":"GRANT_SUPPORT","target":"TEAM","support":"KNOWN_ROUTE","count":1}]},{"id":"Q07","title":"聞き取り記録","category":"BENEFIT","flavorText":"何者かの関与と危険回避の方法","artworkId":"evidence-q07","artworkStatus":"NOT_CREATED","onAcquireEffects":[{"type":"ADJUST_THREAT","target":"GAME","amount":-1}]},{"id":"Q08","title":"破損した機器","category":"EVENT","flavorText":"突然動き出す装置","artworkId":"evidence-q08","artworkStatus":"NOT_CREATED","onAcquireEffects":[{"type":"QUEUE_EVENT","target":"GAME","count":1,"deck":"CURRENT_PHASE","chainPolicy":"EVIDENCE_EXTRA_EVENT"}]},{"id":"Q09","title":"脈動する鉱片","category":"HAZARD","flavorText":"皮膚に食い込む異界の鉱片","artworkId":"evidence-q09","artworkStatus":"NOT_CREATED","onAcquireEffects":[{"type":"ADJUST_STAT","target":"ACQUIRER","stat":"HP","amount":-1},{"type":"ADJUST_STAT","target":"ACQUIRER","stat":"SAN","amount":-1}]},{"id":"Q10","title":"禁断の写本","category":"COST","flavorText":"理解と引き換えに精神を削る知識","artworkId":"evidence-q10","artworkStatus":"NOT_CREATED","onAcquireEffects":[{"type":"ADJUST_STAT","target":"ACQUIRER","stat":"SAN","amount":-2},{"type":"ADJUST_PREPARATION","target":"TEAM","amount":2}]},{"id":"Q11","title":"書き換わる時刻表","category":"HAZARD","flavorText":"観測するたびに別の時刻を示す紙片","artworkId":"evidence-q11","artworkStatus":"NOT_CREATED","onAcquireEffects":[{"type":"ADJUST_THREAT","target":"GAME","amount":1}]},{"id":"Q12","title":"未来からの録音","category":"EVENT","flavorText":"まだ起きていない事件を告げる録音","artworkId":"evidence-q12","artworkStatus":"NOT_CREATED","onAcquireEffects":[{"type":"ADJUST_STAT","target":"ACQUIRER","stat":"SAN","amount":-1},{"type":"QUEUE_EVENT","target":"GAME","count":1,"deck":"CURRENT_PHASE","chainPolicy":"EVIDENCE_EXTRA_EVENT"}]}]},{"schemaVersion":1,"contentVersion":"0.25-review-scenario","status":"REVIEW","ruleRefs":["TU-SCN-001"],"note":"原0.3の舞台6・特殊状況4・黒幕4・神話存在4・目的4を移行。既存の事件4枚の物語文を復元し、v0.18追加効果と新規12枚を維持。","cards":[{"id":"S01","type":"SETTING","title":"郊外の療養院","artworkId":"s01","artworkStatus":"NOT_CREATED","change":"IMPORT","flavorText":"診療棟の奥に立入禁止区域がある。","effects":[{"timing":"ON_SETUP_REVEAL","type":"NO_EFFECT","target":"GAME"}]},{"id":"S02","type":"SETTING","title":"孤立した漁村","artworkId":"s02","artworkStatus":"NOT_CREATED","change":"IMPORT","flavorText":"集会所と倉庫が古い地下道で結ばれている。","effects":[{"timing":"ON_SETUP_REVEAL","type":"NO_EFFECT","target":"GAME"}]},{"id":"S03","type":"SETTING","title":"大学の古文書館","artworkId":"s03","artworkStatus":"NOT_CREATED","change":"IMPORT","flavorText":"閉架書庫の奥に研究区画がある。","effects":[{"timing":"ON_SETUP_REVEAL","type":"NO_EFFECT","target":"GAME"}]},{"id":"S04","type":"SETTING","title":"廃工場","artworkId":"s04","artworkStatus":"NOT_CREATED","change":"IMPORT","flavorText":"操業停止後も施設に灯りがともる。","effects":[{"timing":"ON_SETUP_REVEAL","type":"NO_EFFECT","target":"GAME"}]},{"id":"S05","type":"SETTING","title":"雪深い山荘","artworkId":"s05","artworkStatus":"NOT_CREATED","change":"IMPORT","flavorText":"吹雪に閉ざされた小さな施設。地下には避難区画がある。","effects":[{"timing":"ON_SETUP_REVEAL","type":"NO_EFFECT","target":"GAME"}]},{"id":"S06","type":"SETTING","title":"閉鎖された駅","artworkId":"s06","artworkStatus":"NOT_CREATED","change":"IMPORT","flavorText":"封鎖された待合室と保守区画に異変が起きている。","effects":[{"timing":"ON_SETUP_REVEAL","type":"NO_EFFECT","target":"GAME"}]},{"id":"C01","title":"相次ぐ失踪","type":"INCIDENT","artworkId":"c01","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_SETUP_REVEAL","type":"ADJUST_PREPARATION","amount":1,"target":"TEAM"}],"change":"PATCH","flavorText":"訪れた者が戻らない。失踪前の記録には同じ印が残る。"},{"id":"C02","title":"共有される幻影","type":"INCIDENT","artworkId":"c02","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_SETUP_REVEAL","type":"ADJUST_STAT","stat":"SAN","amount":-1,"target":"RANDOM_ELIGIBLE"}],"change":"PATCH","flavorText":"無関係な人々が同じあり得ない光景を語る。"},{"id":"C03","title":"不可解な変死","type":"INCIDENT","artworkId":"c03","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_SETUP_REVEAL","type":"ADJUST_DIFFICULTY","amount":1,"target":"GAME"}],"change":"PATCH","flavorText":"現場に共通する不可思議な痕跡が残された。"},{"id":"C04","title":"存在しない通信","type":"INCIDENT","artworkId":"c04","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_SETUP_REVEAL","type":"ADJUST_DIFFICULTY","amount":-1,"target":"GAME"}],"change":"PATCH","flavorText":"使われていない回線から規則的な信号が届く。"},{"id":"C05","title":"生存者の証言","type":"INCIDENT","artworkId":"c05","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_SETUP_REVEAL","type":"ADJUST_DIFFICULTY","amount":-1,"target":"GAME"}],"change":"NEW"},{"id":"C06","title":"消えた時間","type":"INCIDENT","artworkId":"c06","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_SETUP_REVEAL","type":"ADJUST_DIFFICULTY","amount":1,"target":"GAME"}],"change":"NEW"},{"id":"T01","type":"SITUATION","title":"暗闇","artworkId":"t01","artworkStatus":"NOT_CREATED","change":"IMPORT","flavorText":"開始時に公開。指定条件のときだけ処理する。","effects":[{"timing":"WHILE_ACTIVE","type":"FIRST_OBSERVATION_DISADVANTAGE","target":"GAME"}]},{"id":"T02","type":"SITUATION","title":"時の歪み","artworkId":"t02","artworkStatus":"NOT_CREATED","change":"IMPORT","flavorText":"開始時に公開。指定条件のときだけ処理する。","effects":[{"timing":"ON_ROUND_END","type":"SCENARIO_ROUND_THREAT","target":"GAME","rounds":[4],"amount":1}]},{"id":"T03","type":"SITUATION","title":"残響","artworkId":"t03","artworkStatus":"NOT_CREATED","change":"IMPORT","flavorText":"開始時に公開。指定条件のときだけ処理する。","effects":[{"timing":"ON_ROUND_END","type":"SCENARIO_ROUND_CHECK","target":"ALL_ELIGIBLE","rounds":[3,6],"skill":"精神","stat":"SAN","amount":-1}]},{"id":"T04","type":"SITUATION","title":"閉ざされた扉","artworkId":"t04","artworkStatus":"NOT_CREATED","change":"IMPORT","flavorText":"開始時に公開。指定条件のときだけ処理する。","effects":[{"timing":"ON_ROUND_END","type":"SCENARIO_CLOSE_EXIT","target":"GAME","rounds":[4]}]},{"id":"T05","title":"外部からの援助","type":"SITUATION","artworkId":"t05","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_SETUP_REVEAL","type":"ADJUST_DIFFICULTY","amount":-1,"target":"GAME"}],"change":"NEW"},{"id":"T06","title":"現実の綻び","type":"SITUATION","artworkId":"t06","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_SETUP_REVEAL","type":"ADJUST_DIFFICULTY","amount":1,"target":"GAME"}],"change":"NEW"},{"id":"K01","type":"MASTERMIND","title":"管理責任者","artworkId":"k01","artworkStatus":"NOT_CREATED","change":"IMPORT","flavorText":"施設を管理する人物が事件を隠し、異常な計画を進めていた。","effects":[{"timing":"ON_REVEAL","type":"GRANT_FINAL_NEGOTIATION","target":"TEAM"}]},{"id":"K02","type":"MASTERMIND","title":"秘密教団の使者","artworkId":"k02","artworkStatus":"NOT_CREATED","change":"IMPORT","flavorText":"外部から潜入した信奉者が関係者を利用していた。","effects":[{"timing":"ON_REVEAL","type":"GRANT_FINAL_NEGOTIATION","target":"TEAM"}]},{"id":"K03","type":"MASTERMIND","title":"禁断の研究者","artworkId":"k03","artworkStatus":"NOT_CREATED","change":"IMPORT","flavorText":"研究のために異常な力と取引し、事件を引き起こした。","effects":[{"timing":"ON_REVEAL","type":"GRANT_FINAL_NEGOTIATION","target":"TEAM"}]},{"id":"K04","type":"MASTERMIND","title":"失踪者の帰還体","artworkId":"k04","artworkStatus":"NOT_CREATED","change":"IMPORT","flavorText":"失踪した人物の姿を借りた何かが、内部から計画を動かしていた。","effects":[{"timing":"ON_REVEAL","type":"GRANT_FINAL_NEGOTIATION","target":"TEAM"}]},{"id":"K05","title":"先回りする監視者","type":"MASTERMIND","artworkId":"k05","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_DRAW_PENDING","type":"ADJUST_DIFFICULTY","amount":1,"target":"GAME"},{"timing":"ON_REVEAL","type":"ADJUST_THREAT","amount":1,"target":"GAME"}],"change":"NEW"},{"id":"K06","title":"内部告発者","type":"MASTERMIND","artworkId":"k06","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_DRAW_PENDING","type":"ADJUST_DIFFICULTY","amount":-1,"target":"GAME"},{"timing":"ON_REVEAL","type":"ADJUST_PREPARATION","amount":1,"target":"TEAM"}],"change":"NEW"},{"id":"M01","type":"MYTHOS","title":"深きもの","artworkId":"m01","artworkStatus":"NOT_CREATED","change":"IMPORT","flavorText":"異形の海の眷属。","effects":[{"timing":"ON_FINAL_ROOM","type":"SPAWN_BOSS_CHOICE","target":"GAME","bossIds":["B01","B05"]}]},{"id":"M02","type":"MYTHOS","title":"ショゴス","artworkId":"m02","artworkStatus":"NOT_CREATED","change":"IMPORT","flavorText":"形を変える異常生命。","effects":[{"timing":"ON_FINAL_ROOM","type":"SPAWN_BOSS_CHOICE","target":"GAME","bossIds":["B02","B06"]}]},{"id":"M03","type":"MYTHOS","title":"ミ＝ゴ","artworkId":"m03","artworkStatus":"NOT_CREATED","change":"IMPORT","flavorText":"遠方の知性が介入した。","effects":[{"timing":"ON_FINAL_ROOM","type":"SPAWN_BOSS_CHOICE","target":"GAME","bossIds":["B03","B07"]}]},{"id":"M04","type":"MYTHOS","title":"夜鬼","artworkId":"m04","artworkStatus":"NOT_CREATED","change":"IMPORT","flavorText":"夢の境界を越えた翼ある影。","effects":[{"timing":"ON_FINAL_ROOM","type":"SPAWN_BOSS_CHOICE","target":"GAME","bossIds":["B04","B08"]}]},{"id":"M05","title":"ニャルラトホテプ","type":"MYTHOS","artworkId":"m05","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_DRAW_PENDING","type":"ADJUST_DIFFICULTY","amount":1,"target":"GAME"},{"timing":"ON_REVEAL","type":"ADJUST_THREAT","amount":1,"target":"GAME"},{"timing":"ON_FINAL_ROOM","type":"SPAWN_SPECIFIC_BOSS","target":"GAME","bossId":"B09"}],"change":"NEW"},{"id":"M06","title":"鏡界の群体","type":"MYTHOS","artworkId":"m06","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_REVEAL","type":"ADJUST_DIFFICULTY","amount":-1,"target":"GAME"},{"timing":"ON_FINAL_ROOM","type":"SPAWN_SPECIFIC_BOSS","target":"GAME","bossId":"B10"}],"change":"NEW"},{"id":"G01","type":"OBJECTIVE","title":"召喚","artworkId":"g01","artworkStatus":"NOT_CREATED","change":"IMPORT","flavorText":"門を閉じる。","effects":[{"timing":"ON_REVEAL","type":"NO_EFFECT","target":"GAME"}],"hints":["異界・遠方から影響が入る","二つを結びつける計画"],"skills":["神話","推理","筋力"]},{"id":"G02","type":"OBJECTIVE","title":"融合","artworkId":"g02","artworkStatus":"NOT_CREATED","change":"IMPORT","flavorText":"生成装置を止める。","effects":[{"timing":"ON_REVEAL","type":"NO_EFFECT","target":"GAME"}],"hints":["この場所の人・物が対象","対象を変質させる計画"],"skills":["医学","筋力","神話"]},{"id":"G03","type":"OBJECTIVE","title":"侵食","artworkId":"g03","artworkStatus":"NOT_CREATED","change":"IMPORT","flavorText":"侵食源を封印。","effects":[{"timing":"ON_REVEAL","type":"NO_EFFECT","target":"GAME"}],"hints":["異界・遠方から影響が入る","対象を変質させる計画"],"skills":["神話","精神","観察"]},{"id":"G04","type":"OBJECTIVE","title":"記憶収集","artworkId":"g04","artworkStatus":"NOT_CREATED","change":"IMPORT","flavorText":"記憶装置を停止。","effects":[{"timing":"ON_REVEAL","type":"NO_EFFECT","target":"GAME"}],"hints":["この場所の人・物が対象","二つを結びつける計画"],"skills":["推理","医学","交渉"]},{"id":"G05","title":"記録の抹消","type":"OBJECTIVE","artworkId":"g05","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_REVEAL","type":"ADJUST_PREPARATION","amount":-1,"target":"TEAM"}],"change":"NEW","hints":["真実を知る手段が失われる。","特定の記録を対象とする計画。"],"skills":["神話","推理","観察"]},{"id":"G06","title":"魂の解放","type":"OBJECTIVE","artworkId":"g06","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_REVEAL","type":"ADJUST_PREPARATION","amount":1,"target":"TEAM"}],"change":"NEW","hints":["何かが閉じ込められている。","異界とつながる拘束装置。"],"skills":["神話","精神","交渉"]},{"id":"B09","title":"這い寄る影","type":"BOSS","artworkId":"b09","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_THREAT_THRESHOLD","type":"CHANGE_BEHAVIOR","target":"SELF","threatAtLeast":3,"behavior":"CHASE"},{"timing":"ON_OBJECTIVE_ACHIEVED","type":"CHANGE_BEHAVIOR","target":"SELF","behavior":"CHASE"},{"timing":"AFTER_OBJECTIVE_HIT","type":"ADJUST_STAT","target":"HIT_TARGET","stat":"SAN","amount":-1}],"change":"NEW","enemy":{"baseHp":7,"defense":1,"attackDice":8,"damage":2,"damageStat":"HP","weakness":"神話","initialBehavior":"GUARD"}},{"id":"B10","title":"鏡界の核","type":"BOSS","artworkId":"b10","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_THREAT_THRESHOLD","type":"CHANGE_BEHAVIOR","target":"SELF","threatAtLeast":5,"behavior":"MOBILE"},{"timing":"ON_OBJECTIVE_ACHIEVED","type":"SET_DEFENSE","target":"SELF","value":0},{"timing":"ON_OBJECTIVE_ACHIEVED","type":"CHANGE_BEHAVIOR","target":"SELF","behavior":"MOBILE"},{"timing":"ON_OBJECTIVE_ACHIEVED","type":"DO_NOT_RETREAT","target":"SELF"}],"change":"NEW","enemy":{"baseHp":6,"defense":1,"attackDice":8,"damage":2,"damageStat":"SAN","weakness":"観察","initialBehavior":"GUARD"}}]},{"schemaVersion":1,"contentVersion":"0.18-draft","status":"REVIEW","ruleRefs":["TU-EVT-001"],"note":"脱出専用カード12枚候補。対象・カード固有境界はレビュー前。","cards":[{"id":"EX01","title":"最後の希望","type":"ESCAPE_EVENT","artworkId":"ex01","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_RESOLVE","type":"CHOOSE_STAT_HEAL","target":"RANDOM_ELIGIBLE","stats":["HP","SAN"],"amount":2}],"category":"FORTUNE"},{"id":"EX02","title":"奇跡の抜け道","type":"ESCAPE_EVENT","artworkId":"ex02","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_RESOLVE","type":"NEXT_MOVE_FREE","target":"RANDOM_ELIGIBLE","count":1}],"category":"FORTUNE"},{"id":"EX03","title":"静寂","type":"ESCAPE_EVENT","artworkId":"ex03","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_RESOLVE","type":"NO_EFFECT","target":"GAME"}],"category":"CALM"},{"id":"EX04","title":"嵐の前の静けさ","type":"ESCAPE_EVENT","artworkId":"ex04","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_RESOLVE","type":"NO_EFFECT","target":"GAME"}],"category":"CALM"},{"id":"EX05","title":"崩れ落ちる天井","type":"ESCAPE_EVENT","artworkId":"ex05","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_RESOLVE","type":"ADJUST_STAT","target":"RANDOM_ELIGIBLE","stat":"HP","amount":-2}],"category":"ANOMALY"},{"id":"EX06","title":"背後からの囁き","type":"ESCAPE_EVENT","artworkId":"ex06","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_RESOLVE","type":"ADJUST_STAT","target":"RANDOM_ELIGIBLE","stat":"SAN","amount":-2}],"category":"ANOMALY"},{"id":"EX07","title":"足がすくむ","type":"ESCAPE_EVENT","artworkId":"ex07","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_RESOLVE","type":"NEXT_ROUND_AP","target":"RANDOM_ELIGIBLE","amount":-1}],"category":"ANOMALY"},{"id":"EX08","title":"執拗な追跡者","type":"ESCAPE_EVENT","artworkId":"ex08","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_RESOLVE","type":"SPAWN_NORMAL_ENEMY","target":"GAME","count":1}],"category":"CRISIS"},{"id":"EX09","title":"歪む空間","type":"ESCAPE_EVENT","artworkId":"ex09","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_RESOLVE","type":"MOVE_FARTHEST_ROOM","target":"RANDOM_ELIGIBLE"}],"category":"CRISIS"},{"id":"EX10","title":"出口の異変","type":"ESCAPE_EVENT","artworkId":"ex10","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_RESOLVE","type":"NEXT_EMERGENCY_EXIT_THRESHOLD","target":"GAME","amount":2}],"category":"CRISIS"},{"id":"EX11","title":"崩壊の加速","type":"ESCAPE_EVENT","artworkId":"ex11","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_RESOLVE","type":"ADJUST_ESCAPE_DEADLINE","target":"GAME","amount":-1}],"category":"CALAMITY"},{"id":"EX12","title":"最後の災厄","type":"ESCAPE_EVENT","artworkId":"ex12","artworkStatus":"NOT_CREATED","effects":[{"timing":"ON_RESOLVE","type":"ADJUST_STAT","target":"ALL_UNESCAPED","stat":"HP","amount":-1},{"timing":"ON_RESOLVE","type":"ADJUST_STAT","target":"ALL_UNESCAPED","stat":"SAN","amount":-1}],"category":"CALAMITY"}]},{"schemaVersion":1,"contentVersion":"0.19-review-investigators","status":"REVIEW","ruleRefs":["TU-REQ-001","TU-DOM-001","TU-AP-001","Prototype 0.3 p.4,9,21"],"note":"4枚の原カード技能・固有能力を保存し、HP/SANのみ試案で差替。8枚新規。APは共通ルール。固有能力はデータ定義のみ。","cards":[{"id":"I01","type":"INVESTIGATOR","title":"調査員","artworkId":"i01","artworkStatus":"NOT_CREATED","change":"REBALANCE","hp":7,"san":8,"skills":{"観察":10,"推理":8,"交渉":8,"戦闘":6,"隠密":6},"ability":{"kind":"FIRST_CHECK_ADVANTAGE","scope":"INVESTIGATE"},"identity":"手がかり収集の主力。","weakness":"耐久は平均より低く、戦闘は不得手。","legacy":{"source":"Prototype 0.3 p.21","hp":8,"san":8,"skills":{"観察":10,"推理":8,"交渉":8,"戦闘":6,"隠密":6},"ability":{"kind":"FIRST_CHECK_ADVANTAGE","scope":"INVESTIGATE"}}},{"id":"I02","type":"INVESTIGATOR","title":"医師","artworkId":"i02","artworkStatus":"NOT_CREATED","change":"REBALANCE","hp":6,"san":9,"skills":{"医学":10,"精神":8,"観察":6,"交渉":6,"戦闘":4,"隠密":6},"ability":{"kind":"HEAL","stat":"HP","amount":2,"ap":1,"limit":"ROUND"},"identity":"負傷した仲間を支える。","weakness":"自身のHPが低く、攻撃技能も弱い。","legacy":{"source":"Prototype 0.3 p.21","hp":8,"san":8,"skills":{"医学":10,"精神":8,"観察":6,"交渉":6,"戦闘":4,"隠密":6},"ability":{"kind":"HEAL","stat":"HP","amount":2,"ap":1,"limit":"ROUND"}}},{"id":"I03","type":"INVESTIGATOR","title":"軍人","artworkId":"i03","artworkStatus":"NOT_CREATED","change":"REBALANCE","hp":11,"san":5,"skills":{"戦闘":10,"筋力":8,"隠密":8,"観察":6,"精神":6},"ability":{"kind":"ATTACK_DAMAGE_BONUS","amount":1},"identity":"強敵との戦闘に特化。","weakness":"SANが低く、神話・推理はD4。","legacy":{"source":"Prototype 0.3 p.21","hp":8,"san":8,"skills":{"戦闘":10,"筋力":8,"隠密":8,"観察":6,"精神":6},"ability":{"kind":"ATTACK_DAMAGE_BONUS","amount":1}}},{"id":"I04","type":"INVESTIGATOR","title":"学者","artworkId":"i04","artworkStatus":"NOT_CREATED","change":"REBALANCE","hp":5,"san":7,"skills":{"神話":10,"推理":8,"精神":8,"観察":6,"交渉":6},"ability":{"kind":"FIRST_CHECK_ADVANTAGE","scope":"SKILL","skill":"神話"},"identity":"神話関連の判定に強い。","weakness":"HPが低く、戦闘・筋力はD4。","legacy":{"source":"Prototype 0.3 p.21","hp":8,"san":8,"skills":{"神話":10,"推理":8,"精神":8,"観察":6,"交渉":6},"ability":{"kind":"FIRST_CHECK_ADVANTAGE","scope":"SKILL","skill":"神話"}}},{"id":"I05","type":"INVESTIGATOR","title":"消防救助員","artworkId":"i05","artworkStatus":"NOT_CREATED","change":"NEW","hp":10,"san":6,"skills":{"筋力":10,"医学":8,"戦闘":8,"観察":6,"精神":6},"ability":{"kind":"FIRST_ENEMY_HP_LOSS_REDUCTION","amount":1},"identity":"前衛を守りながら探索。","weakness":"正気度が低く、神話・交渉はD4。"},{"id":"I06","type":"INVESTIGATOR","title":"心理士","artworkId":"i06","artworkStatus":"NOT_CREATED","change":"NEW","hp":6,"san":10,"skills":{"精神":10,"交渉":8,"医学":8,"推理":6,"観察":6},"ability":{"kind":"HEAL","stat":"SAN","amount":2,"ap":1,"limit":"ROUND"},"identity":"正気度回復と精神判定に特化。","weakness":"HPが低く、戦闘・筋力はD4。"},{"id":"I07","type":"INVESTIGATOR","title":"整備士","artworkId":"i07","artworkStatus":"NOT_CREATED","change":"NEW","hp":9,"san":6,"skills":{"筋力":10,"観察":8,"推理":8,"戦闘":6,"隠密":6},"ability":{"kind":"FIRST_CHECK_ADVANTAGE","scope":"SKILL","skill":"筋力"},"identity":"力仕事や物理的な最終目的。","weakness":"SANが低く、神話・精神はD4。"},{"id":"I08","type":"INVESTIGATOR","title":"記録解析官","artworkId":"i08","artworkStatus":"NOT_CREATED","change":"NEW","hp":5,"san":5,"skills":{"観察":10,"推理":10,"神話":8,"交渉":8,"医学":8,"精神":8},"ability":{"kind":"FIRST_CHECK_ADVANTAGE","scope":"OBJECTIVE"},"identity":"多数の技能と最終目的の判定に強い。","weakness":"HP・SANとも極端に低く、戦闘・筋力・隠密はD4。"},{"id":"I09","type":"INVESTIGATOR","title":"潜入屋","artworkId":"i09","artworkStatus":"NOT_CREATED","change":"NEW","hp":8,"san":7,"skills":{"隠密":10,"観察":8,"戦闘":8,"筋力":6,"推理":6},"ability":{"kind":"FREE_KNOWN_MOVE","limit":"INCIDENT"},"identity":"素早く既知の経路を移動。","weakness":"神話・精神・医学はD4。"},{"id":"I10","type":"INVESTIGATOR","title":"交渉人","artworkId":"i10","artworkStatus":"NOT_CREATED","change":"NEW","hp":7,"san":9,"skills":{"交渉":10,"精神":8,"推理":8,"観察":6,"隠密":6},"ability":{"kind":"FIRST_CHECK_ADVANTAGE","scope":"SKILL","skill":"交渉"},"identity":"対人判定と交渉系の目的に強い。","weakness":"戦闘・筋力・医学はD4。"},{"id":"I11","type":"INVESTIGATOR","title":"野外調査員","artworkId":"i11","artworkStatus":"NOT_CREATED","change":"NEW","hp":9,"san":7,"skills":{"観察":8,"隠密":8,"筋力":8,"医学":6,"推理":6,"戦闘":6},"ability":{"kind":"CANCEL_ENTRY_HAZARD","limit":"INCIDENT"},"identity":"危険な部屋を切り開く。","weakness":"神話・精神・交渉はD4。"},{"id":"I12","type":"INVESTIGATOR","title":"霊媒師","artworkId":"i12","artworkStatus":"NOT_CREATED","change":"NEW","hp":5,"san":11,"skills":{"精神":10,"神話":8,"観察":8,"推理":6,"交渉":6},"ability":{"kind":"FIRST_CHECK_ADVANTAGE","scope":"SKILL","skill":"精神"},"identity":"恐怖への耐性と精神判定の主力。","weakness":"HPが極端に低く、戦闘・筋力・医学はD4。"}]},{"schemaVersion":1,"contentVersion":"0.21-review-rooms","status":"REVIEW","ruleRefs":["TU-REQ-001","TU-ROOM-001","Prototype 0.3 pp.5,27,29"],"note":"原12枚の部屋定義＋新危険部屋3枚。入口/最終室は山札外。13枚全体均等シャッフル、優先配置なし。","cards":[{"id":"R00","type":"ROOM","title":"入口","artworkId":"r00","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.5,27,29","exits":3,"kind":"START","action":{"kind":"EXIT","ap":1},"entry":null},{"id":"R01","type":"ROOM","title":"記録室","artworkId":"r01","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.5,27,29","exits":2,"kind":"INVESTIGATE","action":{"kind":"INVESTIGATE","ap":1,"skills":["観察","推理"]},"entry":null},{"id":"R02","type":"ROOM","title":"診療・作業室","artworkId":"r02","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.5,27,29","exits":2,"kind":"INVESTIGATE","action":{"kind":"INVESTIGATE","ap":1,"skills":["医学","観察"]},"entry":null},{"id":"R03","type":"ROOM","title":"書庫","artworkId":"r03","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.5,27,29","exits":2,"kind":"INVESTIGATE","action":{"kind":"INVESTIGATE","ap":1,"skills":["推理","神話"]},"entry":null},{"id":"R04","type":"ROOM","title":"管理室","artworkId":"r04","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.5,27,29","exits":2,"kind":"INVESTIGATE","action":{"kind":"INVESTIGATE","ap":1,"skills":["交渉","推理"]},"entry":null},{"id":"R05","type":"ROOM","title":"観測区画","artworkId":"r05","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.5,27,29","exits":1,"kind":"INVESTIGATE","action":{"kind":"INVESTIGATE","ap":1,"skills":["観察","精神"]},"entry":null},{"id":"R06","type":"ROOM","title":"地下研究室","artworkId":"r06","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.5,27,29","exits":1,"kind":"INVESTIGATE","action":{"kind":"INVESTIGATE","ap":1,"skills":["神話","医学"]},"entry":{"kind":"SPAWN_NORMAL"}},{"id":"R07","type":"ROOM","title":"保管室","artworkId":"r07","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.5,27,29","exits":1,"kind":"SUPPLY","action":{"kind":"SUPPLY","ap":1,"skills":[]},"entry":null},{"id":"R08","type":"ROOM","title":"食堂・待合室","artworkId":"r08","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.5,27,29","exits":2,"kind":"REST","action":{"kind":"REST","ap":2,"heal":2,"limit":"PER_PLAYER"},"entry":null},{"id":"R09","type":"ROOM","title":"暗い連絡路","artworkId":"r09","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.5,27,29","exits":2,"kind":"HAZARD","action":{"kind":"NONE"},"entry":{"kind":"DRAW_EVENT"}},{"id":"R10","type":"ROOM","title":"封鎖区画","artworkId":"r10","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.5,27,29","exits":1,"kind":"SUPPLY","action":{"kind":"SUPPLY","ap":1,"skills":["筋力","隠密"]},"entry":null},{"id":"R11","type":"ROOM","title":"最終室","artworkId":"r11","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.5,27,29","exits":0,"kind":"FINAL","action":{"kind":"OBJECTIVE","ap":1},"entry":{"kind":"SPAWN_BOSS"}},{"id":"R12","type":"ROOM","title":"崩落した回廊","artworkId":"r12","artworkStatus":"NOT_CREATED","change":"NEW","source":"v0.21レビュー案","exits":1,"kind":"HAZARD","action":{"kind":"NONE"},"entry":{"kind":"LOSS","stat":"HP","amount":2}},{"id":"R13","type":"ROOM","title":"ささやく礼拝室","artworkId":"r13","artworkStatus":"NOT_CREATED","change":"NEW","source":"v0.21レビュー案","exits":1,"kind":"HAZARD","action":{"kind":"NONE"},"entry":{"kind":"LOSS","stat":"SAN","amount":2}},{"id":"R14","type":"ROOM","title":"歪曲した渡り廊下","artworkId":"r14","artworkStatus":"NOT_CREATED","change":"NEW","source":"v0.21レビュー案","exits":2,"kind":"HAZARD","action":{"kind":"NONE"},"entry":{"kind":"TELEPORT_FARTHEST"}}]},{"schemaVersion":1,"contentVersion":"0.21-review-items","status":"REVIEW","ruleRefs":["TU-REQ-001","TU-ROOM-001","Prototype 0.3 pp.33,35"],"note":"元8枚＋新規4枚。所持枠2、初期2枚、取得後に選択破棄、山札再利用なし。","cards":[{"id":"P01","type":"ITEM","title":"拳銃","artworkId":"p01","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.33,35","kind":"EQUIPMENT","effect":{"kind":"WEAPON_DAMAGE","amount":2}},{"id":"P02","type":"ITEM","title":"救急箱","artworkId":"p02","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.33,35","kind":"CONSUMABLE","effect":{"kind":"HEAL","stat":"HP","amount":3,"ap":1}},{"id":"P03","type":"ITEM","title":"鎮静薬","artworkId":"p03","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.33,35","kind":"CONSUMABLE","effect":{"kind":"HEAL","stat":"SAN","amount":2,"ap":1}},{"id":"P04","type":"ITEM","title":"懐中電灯","artworkId":"p04","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.33,35","kind":"EQUIPMENT","effect":{"kind":"CANCEL_DISADVANTAGE","source":"DARKNESS_OR_BLACKOUT"}},{"id":"P05","type":"ITEM","title":"錠前工具","artworkId":"p05","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.33,35","kind":"EQUIPMENT","effect":{"kind":"ADVANTAGE","scope":"R10_OR_STRENGTH_OBJECTIVE"}},{"id":"P06","type":"ITEM","title":"古文書","artworkId":"p06","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.33,35","kind":"EQUIPMENT","effect":{"kind":"OPTIONAL_MYTHOS_ADVANTAGE","sanCost":1}},{"id":"P07","type":"ITEM","title":"護符","artworkId":"p07","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.33,35","kind":"CONSUMABLE","effect":{"kind":"PREVENT_SAN_LOSS","amount":2}},{"id":"P08","type":"ITEM","title":"非常用ランタン","artworkId":"p08","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.33,35","kind":"CONSUMABLE","effect":{"kind":"SUPPRESS_ENEMY","ap":1}},{"id":"P09","type":"ITEM","title":"衝撃吸収具","artworkId":"p09","artworkStatus":"NOT_CREATED","change":"NEW","source":"v0.21レビュー案","kind":"CONSUMABLE","effect":{"kind":"CANCEL_ENTRY","scope":"HP_LOSS"}},{"id":"P10","type":"ITEM","title":"防音護符","artworkId":"p10","artworkStatus":"NOT_CREATED","change":"NEW","source":"v0.21レビュー案","kind":"CONSUMABLE","effect":{"kind":"CANCEL_ENTRY","scope":"SAN_LOSS"}},{"id":"P11","type":"ITEM","title":"帰路の標","artworkId":"p11","artworkStatus":"NOT_CREATED","change":"NEW","source":"v0.21レビュー案","kind":"CONSUMABLE","effect":{"kind":"CANCEL_ENTRY","scope":"TELEPORT"}},{"id":"P12","type":"ITEM","title":"封印札","artworkId":"p12","artworkStatus":"NOT_CREATED","change":"NEW","source":"v0.21レビュー案","kind":"CONSUMABLE","effect":{"kind":"CANCEL_ENTRY","scope":"ROOM_HAZARD"}}]},{"schemaVersion":1,"contentVersion":"0.22-review-enemies","status":"REVIEW","ruleRefs":["TU-BATTLE-001","Prototype 0.3 pp.7,35,37"],"cards":[{"id":"N01","type":"NORMAL_ENEMY","title":"狂信者","artworkId":"n01","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 p.35","combat":{"baseHp":3,"defense":0,"attackDice":6,"damage":1,"damageStat":"HP","initialBehavior":"MOBILE","weakness":null,"traits":[{"kind":"NEGOTIATE_DEFEAT"}],"thresholds":[{"kind":"ATTACK_DICE","at":3,"value":8}],"objective":[]}},{"id":"N02","type":"NORMAL_ENEMY","title":"影の徘徊者","artworkId":"n02","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 p.35","combat":{"baseHp":4,"defense":0,"attackDice":6,"damage":1,"damageStat":"HP","initialBehavior":"MOBILE","weakness":null,"traits":[{"kind":"OPTIONAL_SAN_INSTEAD","amount":1}],"thresholds":[{"kind":"DAMAGE_STAT","at":5,"value":"SAN"}],"objective":[]}},{"id":"N03","type":"NORMAL_ENEMY","title":"異形の実験体","artworkId":"n03","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 p.35","combat":{"baseHp":4,"defense":1,"attackDice":8,"damage":1,"damageStat":"HP","initialBehavior":"MOBILE","weakness":null,"traits":[{"kind":"MEDICINE_SUPPRESS"}],"thresholds":[{"kind":"DEFENSE","at":5,"value":2}],"objective":[]}},{"id":"N04","type":"NORMAL_ENEMY","title":"異形の捕食者","artworkId":"n04","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 p.35","combat":{"baseHp":4,"defense":0,"attackDice":8,"damage":1,"damageStat":"HP","initialBehavior":"MOBILE","weakness":null,"traits":[],"thresholds":[{"kind":"GLOBAL_LOWEST_HP","at":3},{"kind":"MOVE_LIMIT","at":5,"value":2}],"objective":[]}},{"id":"N05","type":"NORMAL_ENEMY","title":"呪われた研究員","artworkId":"n05","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 p.35","combat":{"baseHp":3,"defense":0,"attackDice":6,"damage":1,"damageStat":"HP","initialBehavior":"MOBILE","weakness":null,"traits":[{"kind":"HEAL_OTHER","amount":1}],"thresholds":[{"kind":"HEAL_OTHER","at":3,"amount":2}],"objective":[]}},{"id":"N06","type":"NORMAL_ENEMY","title":"精神寄生体","artworkId":"n06","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 p.35","combat":{"baseHp":3,"defense":0,"attackDice":6,"damage":1,"damageStat":"SAN","initialBehavior":"MOBILE","weakness":null,"traits":[],"thresholds":[{"kind":"AP_LOSS_ON_HIT","at":3,"amount":1}],"objective":[]}},{"id":"B01","type":"BOSS","title":"深きものの使者","artworkId":"b01","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 p.37","combat":{"baseHp":6,"defense":1,"attackDice":8,"damage":2,"damageStat":"HP","initialBehavior":"GUARD","weakness":"交渉","traits":[],"thresholds":[{"kind":"BEHAVIOR","at":3,"value":"CHASE"}],"objective":[{"kind":"RETREAT"}]}},{"id":"B02","type":"BOSS","title":"ショゴスの断片","artworkId":"b02","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 p.37","combat":{"baseHp":7,"defense":1,"attackDice":8,"damage":2,"damageStat":"HP","initialBehavior":"GUARD","weakness":"医学","traits":[],"thresholds":[{"kind":"BEHAVIOR","at":3,"value":"MOBILE"},{"kind":"BEHAVIOR","at":5,"value":"CHASE"}],"objective":[{"kind":"BEHAVIOR","value":"CHASE"},{"kind":"DAMAGE_BONUS","amount":1}]}},{"id":"B03","type":"BOSS","title":"ミ＝ゴの代理体","artworkId":"b03","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 p.37","combat":{"baseHp":6,"defense":0,"attackDice":10,"damage":2,"damageStat":"HP","initialBehavior":"GUARD","weakness":"観察","traits":[],"thresholds":[{"kind":"BEHAVIOR","at":3,"value":"CHASE"}],"objective":[{"kind":"NEXT_ROUND_DEADLINE"}]}},{"id":"B04","type":"BOSS","title":"夜鬼の影","artworkId":"b04","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 p.37","combat":{"baseHp":5,"defense":0,"attackDice":8,"damage":2,"damageStat":"HP","initialBehavior":"CHASE","weakness":"精神","traits":[],"thresholds":[{"kind":"SAN_LOSS_ON_HIT","at":5,"amount":1}],"objective":[{"kind":"BEHAVIOR","value":"CHASE"}]}},{"id":"B05","type":"BOSS","title":"深海の祭司","artworkId":"b05","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 p.37","combat":{"baseHp":6,"defense":1,"attackDice":6,"damage":2,"damageStat":"HP","initialBehavior":"GUARD","weakness":"神話","traits":[],"thresholds":[{"kind":"BEHAVIOR","at":3,"value":"CHASE"}],"objective":[{"kind":"SPAWN_NORMAL"}]}},{"id":"B06","type":"BOSS","title":"ショゴスの核","artworkId":"b06","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 p.37","combat":{"baseHp":7,"defense":1,"attackDice":8,"damage":2,"damageStat":"HP","initialBehavior":"GUARD","weakness":"医学","traits":[],"thresholds":[{"kind":"BEHAVIOR","at":3,"value":"CHASE"}],"objective":[{"kind":"HEAL_SELF","amount":2},{"kind":"BEHAVIOR","value":"CHASE"}]}},{"id":"B07","type":"BOSS","title":"ミ＝ゴの観測機","artworkId":"b07","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 p.37","combat":{"baseHp":6,"defense":0,"attackDice":8,"damage":2,"damageStat":"HP","initialBehavior":"GUARD","weakness":"観察","traits":[],"thresholds":[{"kind":"BEHAVIOR","at":3,"value":"CHASE"},{"kind":"AP_LOSS_ON_HIT","at":5,"amount":1}],"objective":[{"kind":"THREAT","amount":1}]}},{"id":"B08","type":"BOSS","title":"夜鬼の群影","artworkId":"b08","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 p.37","combat":{"baseHp":5,"defense":0,"attackDice":8,"damage":2,"damageStat":"SAN","initialBehavior":"CHASE","weakness":"精神","traits":[],"thresholds":[{"kind":"ATTACK_DICE","at":5,"value":10}],"objective":[{"kind":"BEHAVIOR","value":"CHASE"}]}}]},{"schemaVersion":1,"contentVersion":"0.22-review-events","status":"REVIEW","ruleRefs":["TU-EVT-001","Prototype 0.3 pp.29,31"],"note":"原8枚の効果を移行し分類は試案。平穏・災厄を各1枚追加。","cards":[{"id":"E01","type":"NORMAL_EVENT","title":"不気味な足音","artworkId":"e01","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.29,31","category":"CRISIS","actions":[{"kind":"SPAWN_NORMAL"}]},{"id":"E02","type":"NORMAL_EVENT","title":"停電","artworkId":"e02","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.29,31","category":"ANOMALY","actions":[{"kind":"BLACKOUT"}]},{"id":"E03","type":"NORMAL_EVENT","title":"助けを求める声","artworkId":"e03","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.29,31","category":"ANOMALY","actions":[{"kind":"SKILL_CHECK","skill":"交渉","success":[{"kind":"EVIDENCE"}],"fail":[{"kind":"STAT","stat":"SAN","amount":-1,"target":"TARGET"}]}]},{"id":"E04","type":"NORMAL_EVENT","title":"崩落","artworkId":"e04","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.29,31","category":"CRISIS","actions":[{"kind":"CLOSE_EXIT"}]},{"id":"E05","type":"NORMAL_EVENT","title":"古い記録","artworkId":"e05","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.29,31","category":"FORTUNE","actions":[{"kind":"SKILL_CHECK","skill":"推理","success":[{"kind":"EVIDENCE"}],"fail":[]}]},{"id":"E06","type":"NORMAL_EVENT","title":"幻覚","artworkId":"e06","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.29,31","category":"ANOMALY","actions":[{"kind":"SKILL_CHECK","skill":"精神","success":[],"fail":[{"kind":"STAT","stat":"SAN","amount":-1,"target":"TARGET"}]}]},{"id":"E07","type":"NORMAL_EVENT","title":"残された物資","artworkId":"e07","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.29,31","category":"FORTUNE","actions":[{"kind":"ITEM"}]},{"id":"E08","type":"NORMAL_EVENT","title":"異界の囁き","artworkId":"e08","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.29,31","category":"ANOMALY","actions":[{"kind":"SKILL_CHECK","skill":"神話","success":[{"kind":"EVIDENCE"}],"fail":[{"kind":"STAT","stat":"SAN","amount":-1,"target":"TARGET"}]}]},{"id":"E09","type":"NORMAL_EVENT","title":"沈黙の時","artworkId":"e09","artworkStatus":"NOT_CREATED","change":"NEW","source":"v0.22レビュー案","category":"CALM","actions":[{"kind":"NONE"}]},{"id":"E10","type":"NORMAL_EVENT","title":"精神を蝕む異変","artworkId":"e10","artworkStatus":"NOT_CREATED","change":"NEW","source":"v0.22レビュー案","category":"CALAMITY","actions":[{"kind":"STAT","stat":"SAN","amount":-2,"target":"ALL_UNESCAPED"}]}]},{"schemaVersion":1,"contentVersion":"0.22-review-madness","status":"REVIEW","ruleRefs":["TU-EVT-001","Prototype 0.3 pp.37,39"],"cards":[{"id":"F01","type":"MADNESS","title":"幻聴","artworkId":"f01","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.37,39","actions":[{"kind":"NEXT_OBSERVATION_DISADVANTAGE"}]},{"id":"F02","type":"MADNESS","title":"暗所への恐れ","artworkId":"f02","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.37,39","actions":[{"kind":"NEXT_EXPLORE_SAN_LOSS"}]},{"id":"F03","type":"MADNESS","title":"被害妄想","artworkId":"f03","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.37,39","actions":[{"kind":"NEXT_AID_CANCEL"}]},{"id":"F04","type":"MADNESS","title":"異常な集中","artworkId":"f04","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.37,39","actions":[{"kind":"NEXT_CHECK_ADVANTAGE_SAN_COST"}]},{"id":"F05","type":"MADNESS","title":"神話的啓示","artworkId":"f05","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.37,39","actions":[{"kind":"EVIDENCE"}]},{"id":"F06","type":"MADNESS","title":"凍りつく恐怖","artworkId":"f06","artworkStatus":"NOT_CREATED","change":"IMPORT","source":"Prototype 0.3 pp.37,39","actions":[{"kind":"NEXT_AP_LOSS","amount":1}]}]}]];const catalog=modules['packages/domain/card-catalog.mjs'].compileCatalog(raw);const {createPlaytest}=modules['packages/application/playtest.mjs'];
+const $=id=>document.getElementById(id);let id,v,selected,cards=[],busy=false;const card=id=>cards.find(c=>c.id===id)??{};const name=id=>card(id).title??card(id).name??id;
+const el=(tag,text,parent)=>{const e=document.createElement(tag);e.textContent=text;parent.append(e);return e};const button=(parent,label,fn)=>{const b=el('button',label,parent);b.onclick=fn;return b};
+let game;async function post(path,data){if(path==='/start'){game=createPlaytest(rules,review,catalog,data);return {id:'local',view:game.view()}}if(path==='/act')return game.act(data.command);if(path==='/log')return game.exportLog();throw Error('unknown path')}
+async function act(command){if(busy)return;busy=true;$('error').textContent='';try{v=await post('/act',{id,command});render()}catch(e){$('error').textContent=e.message}finally{busy=false}}
+$('seed').value='TU-'+Date.now();$('start').onclick=async()=>{try{cards=catalog.cards;const x=await post('/start',{seed:$('seed').value,playerCount:+$('count').value,baseDifficulty:+$('difficulty').value});id=x.id;v=x.view;selected=v.players[0].id;$('game').hidden=false;render()}catch(e){$('error').textContent=e.message}};
+function render(){for(const k of ['status','scenario','rooms','players','actions'])$(k).replaceChildren();const a=$('actions');el('h2',`R${v.round} | 難易度 ${v.level} | 脅威 ${v.threat} | 証拠 ${v.evidenceCount} | ${v.phase==='ESCAPE'?'脱出':'探索'}`,$('status'));if(v.scenario){el('p',`目的期限 R${v.scenario.objectiveDeadline} / 必要証拠 ${v.scenario.requiredEvidence??'—'}`,$('scenario'));for(const c of v.scenario.cards)el('p',`${c.title}：${c.rulesText??''}`,$('scenario'));if(v.scenario.objective)el('p',`目的進捗 ${v.scenario.objective.progress}/${v.scenario.objective.requiredProgress}`,$('scenario'));}
+for(const [rid,r] of Object.entries(v.map.rooms)){const b=el('article','',$('rooms'));el('strong',name(rid),b);el('p',`接続: ${r.neighbors.map(name).join(' / ')}　未探索 ${r.remainingExits}`,b);el('p',v.players.filter(p=>p.roomId===rid&&!p.escaped).map(p=>p.id).join(' '),b);for(const e of v.enemies.filter(e=>e.roomId===rid&&!e.defeated&&!e.retreated))el('p',`敵 ${name(e.cardId)} HP ${e.health}`,b);}
+for(const p of v.players){const b=el('article','',$('players'));if(p.id===selected)b.className='selected';button(b,`${p.id} ${name(p.definitionId)}`,()=>{selected=p.id;render()});el('p',`HP ${p.hp}/${p.maxHp} SAN ${p.san}/${p.maxSan} AP ${p.ap} ${p.escaped?'脱出済':''}`,b);el('small',Object.entries(p.skills).map(([k,x])=>`${k}:${x}`).join(' '),b);el('p',p.items.map(name).join(' / '),b);}
+$('log').textContent=v.log.map(x=>JSON.stringify(x)).join('\n');if(v.result){el('h2',`結果: ${v.result.outcome} / ${v.result.points}点`,a);return;}
+if(v.allocation){el('h3',`追加AP ${v.allocation.pool} / D20 ${v.allocation.dice.d20}`,a);const inputs=v.allocation.eligibleIds.map((pid,i)=>{const l=el('label',pid,a),c=document.createElement('input');c.type='checkbox';c.value=pid;c.checked=i<v.allocation.pool;l.prepend(c);return c});button(a,'AP配分確定',()=>act({kind:'ALLOCATE',ids:inputs.filter(c=>c.checked).map(c=>c.value)}));return;}
+if(v.pending){const p=v.players.find(p=>p.id===v.pending.playerId);el('h3',`未解決: ${JSON.stringify(v.pending)}`,a);if(v.pending.kind==='ENTRY'){button(a,'部屋効果を受ける',()=>act({kind:'RESOLVE_ENTRY',playerId:p.id}));for(const itemId of p.items.filter(i=>['CANCEL_ENTRY','PREVENT_SAN_LOSS'].includes(card(i).effect?.kind)))button(a,`使用: ${name(itemId)}`,()=>act({kind:'RESOLVE_ENTRY',playerId:p.id,itemId}));}else if(v.pending.kind==='ITEM_CHOICE')for(const discardId of [...p.items,v.pending.drawnItemId])button(a,`破棄: ${name(discardId)}`,()=>act({kind:'RESOLVE_ITEM',playerId:p.id,discardId}));return;}
+const p=v.players.find(p=>p.id===selected);if(p&&p.ap>0&&p.hp>0&&p.san>0&&!p.escaped){const r=v.map.rooms[p.roomId],c=card(p.roomId),add=(label,kind,extra={})=>button(a,label,()=>act({kind,playerId:p.id,...extra}));el('h3',`${p.id} の行動`,a);for(const to of r.neighbors)add(`移動: ${name(to)}`,'MOVE',{to});if(v.map.remainingRoomCount&&(r.remainingExits>0||p.roomId==='R00'))add('探索','EXPLORE');if(c.action?.kind==='INVESTIGATE'&&!r.investigated)for(const skill of c.action.skills)add(`調査: ${skill}`,'INVESTIGATE',{skill});if(c.action?.kind==='SUPPLY'&&!r.supplyUsed)for(const skill of c.action.skills.length?c.action.skills:[undefined])add(`補給 ${skill??''}`,'SUPPLY',{skill});if(p.ap>=2)for(const stat of ['HP','SAN'])add(`休息 ${stat}`,'REST',{stat});for(const itemId of p.items.filter(i=>card(i).effect?.kind==='HEAL'))for(const t of v.players.filter(t=>t.roomId===p.roomId&&!t.escaped))add(`${name(itemId)} → ${t.id}`,'USE_HEAL_ITEM',{itemId,targetId:t.id});const objective=v.scenario?.cards.find(c=>c.type==='OBJECTIVE');if(objective&&v.phase==='NORMAL'){if(!v.map.rooms.R11)add('最終部屋配置','PLACE_FINAL');if(p.roomId==='R11')for(const skill of objective.skills)add(`目的作業 ${skill}`,'WORK_OBJECTIVE',{skill});}for(const e of v.enemies.filter(e=>e.roomId===p.roomId&&!e.defeated&&!e.retreated)){add(`攻撃 ${name(e.cardId)}`,'ATTACK',{enemyId:e.id});for(const skill of ['戦闘','隠密'])add(`牽制 ${skill}`,'SUPPRESS',{enemyId:e.id,skill});}add('防御','DEFEND');if(p.roomId==='R00')add('通常脱出','EXIT');if(v.exitIds.includes(p.id))add('非常出口','EMERGENCY_EXIT');}button(a,'ラウンド終了',()=>act({kind:'END_ROUND'}));}
+$('download').onclick=async()=>{try{const data=await post('/log',{id});const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='THE_UNKNOWN-playtest.json';a.click();URL.revokeObjectURL(url)}catch(e){$('error').textContent=e.message}};
+</script></body></html>
